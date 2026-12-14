@@ -1,0 +1,28 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check .
+        language: system
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format check
+        entry: uv run ruff format --check .
+        language: system
+        pass_filenames: false
+      - id: mypy-strict
+        name: mypy strict
+        entry: uv run mypy --strict app tests scripts
+        language: system
+        pass_filenames: false
+      - id: bandit-sast
+        name: bandit sast
+        entry: uv run bandit -c pyproject.toml -r app/
+        language: system
+        pass_filenames: false
+      - id: xenon-complexity
+        name: xenon complexity
+        entry: uv run xenon --max-absolute B --max-modules A --max-average A app/
+        language: system
+        pass_filenames: false

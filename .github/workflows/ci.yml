@@ -1,0 +1,117 @@
+name: CI — L2 Quality, Supply-Chain & Container Verification
+
+on:
+  push:
+    branches: ["main", "feat/**", "fix/**", "refactor/**", "chore/**"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-l2:
+    name: L2 Backend QA, Strict Typing, Complexity, SAST/SCA & Coverage (>=85%)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Verify lockfile and sync frozen dependencies
+        run: |
+          uv lock --check
+          uv sync --frozen
+
+      - name: Lint and format check (Ruff)
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Strict static type check (Mypy)
+        run: uv run mypy --strict app tests scripts
+
+      - name: Cyclomatic complexity gate (Xenon B/A/A)
+        run: uv run xenon --max-absolute B --max-modules A --max-average A app/
+
+      - name: Fast SAST security scan (Bandit)
+        run: uv run bandit -c pyproject.toml -r app/
+
+      - name: Semantic SAST security scan (Semgrep)
+        run: uvx semgrep scan --config p/python --config p/owasp-top-ten --error app/
+
+      - name: Dependency vulnerability audit (pip-audit)
+        run: uv run pip-audit
+
+      - name: Workflow security audit (Zizmor)
+        run: uvx zizmor .github/workflows/
+
+      - name: Run test suite with zero warnings and >=85% branch coverage (Pytest)
+        run: uv run pytest -v --cov=app --cov-report=term-missing --cov-fail-under=85
+
+  security-secrets:
+    name: Secrets Hygiene (Gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect leaked secrets (Gitleaks)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker-hardening:
+    name: Hardened Multi-Stage Container, OPA Policy & Trivy Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+
+      - name: Verify Dockerfile with OPA/Rego policy (Conftest)
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/project:ro" \
+            openpolicyagent/conftest:v0.56.0 test /project/Dockerfile --policy /project/policy/docker.rego
+
+      - name: Build production container image
+        run: docker build -t supply-radar:ci .
+
+      - name: Scan container image for CRITICAL/HIGH CVEs (Trivy)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          scan-type: "image"
+          image-ref: "supply-radar:ci"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Verify non-root UID 10001, excluded tests, and HEALTHCHECK policy
+        run: |
+          grep -q "uv sync --frozen --no-dev --no-install-project" Dockerfile
+          grep -q "USER appuser" Dockerfile
+          grep -q "HEALTHCHECK" Dockerfile
+          grep -q "/healthz" Dockerfile
+          test "$(docker run --rm --entrypoint id supply-radar:ci -u)" = "10001"
+          docker run --rm --entrypoint sh supply-radar:ci -c "test ! -d /app/tests"

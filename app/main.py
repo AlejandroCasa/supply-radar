@@ -1,0 +1,69 @@
+"""FastAPI entrypoint for SupplyRadar."""
+
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from app import __version__
+from app.config import get_settings
+from app.schemas import HealthResponse, ServiceMetaResponse
+
+_APP_DIR = Path(__file__).resolve().parent
+_TEMPLATES = Jinja2Templates(directory=str(_APP_DIR / "templates"))
+
+
+def create_app() -> FastAPI:
+    """Build and configure the FastAPI application instance."""
+    settings = get_settings()
+    application = FastAPI(
+        title=settings.app_name,
+        version=__version__,
+        description="Deterministic offline supply-chain SBOM & slopsquatting radar.",
+    )
+    application.mount(
+        "/static",
+        StaticFiles(directory=str(_APP_DIR / "static")),
+        name="static",
+    )
+
+    @application.get("/healthz", response_model=HealthResponse)
+    def healthz() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            service=settings.app_name,
+            version=__version__,
+            environment=settings.env,
+        )
+
+    @application.get("/api/v1/meta", response_model=ServiceMetaResponse)
+    def meta() -> ServiceMetaResponse:
+        return ServiceMetaResponse(
+            service=settings.app_name,
+            version=__version__,
+            mode="offline-deterministic",
+            supported_inputs=(
+                "uv.lock",
+                "package-lock.json",
+                "cyclonedx-json",
+                "Dockerfile",
+            ),
+        )
+
+    @application.get("/", response_class=HTMLResponse)
+    def index(request: Request) -> HTMLResponse:
+        return _TEMPLATES.TemplateResponse(
+            request=request,
+            name="index.html",
+            context={
+                "app_name": settings.app_name,
+                "version": __version__,
+            },
+        )
+
+    return application
+
+
+app = create_app()

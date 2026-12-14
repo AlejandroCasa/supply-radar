@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ app_name }} — Supply-Chain Blast Radius Cockpit</title>
+  <link rel="stylesheet" href="/static/css/cockpit.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">OFFLINE L2</span>
+      <h1>{{ app_name }}</h1>
+    </div>
+    <span class="version" id="service-version">v{{ version }}</span>
+  </header>
+  <main class="canvas">
+    <section class="panel">
+      <h2>Supply-Chain Radar Ready</h2>
+      <p id="status-line">Awaiting lockfile or CycloneDX SBOM input.</p>
+    </section>
+  </main>
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>
