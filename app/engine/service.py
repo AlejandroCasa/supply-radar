@@ -1,0 +1,65 @@
+"""High-level analysis facade used by the HTTP API and future CLI/MCP layers."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from app.engine.graph import analyze_graph
+from app.engine.models import InputFormat
+from app.engine.parsers import parse_supply_input
+from app.engine.scenarios import SCENARIOS, Scenario, get_scenario
+from app.schemas import (
+    AnalyzeResponse,
+    ScenarioDetailResponse,
+    ScenarioListResponse,
+    ScenarioSummary,
+)
+
+PREVIEW_CHARS = 8_000
+
+
+def analyze_content(
+    content: str,
+    input_format: InputFormat | None = None,
+    filename: str | None = None,
+) -> AnalyzeResponse:
+    """Parse ``content`` offline and return its blast-radius analysis."""
+    parsed = parse_supply_input(content, input_format, filename)
+    return analyze_graph(parsed, filename)
+
+
+def scenario_summary(scenario: Scenario) -> ScenarioSummary:
+    """Project a scenario onto its public metadata model."""
+    return ScenarioSummary(
+        id=scenario.id,
+        title=scenario.title,
+        description=scenario.description,
+        input_format=scenario.input_format,
+        filename=scenario.filename,
+        highlights=scenario.highlights,
+    )
+
+
+def list_scenarios() -> ScenarioListResponse:
+    """List every built-in demo scenario."""
+    return ScenarioListResponse(scenarios=tuple(scenario_summary(s) for s in SCENARIOS))
+
+
+def scenario_detail(scenario_id: str) -> ScenarioDetailResponse | None:
+    """Analyze a built-in scenario, or return ``None`` when it is unknown."""
+    scenario = get_scenario(scenario_id)
+    if scenario is None:
+        return None
+    return _cached_detail(scenario)
+
+
+@lru_cache(maxsize=len(SCENARIOS))
+def _cached_detail(scenario: Scenario) -> ScenarioDetailResponse:
+    return ScenarioDetailResponse(
+        scenario=scenario_summary(scenario),
+        input_preview=scenario.content[:PREVIEW_CHARS],
+        input_truncated=len(scenario.content) > PREVIEW_CHARS,
+        analysis=analyze_content(
+            scenario.content, scenario.input_format, scenario.filename
+        ),
+    )

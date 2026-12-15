@@ -8,6 +8,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app import __version__
+from app.api import body_size_guard
+from app.api import router as api_router
 from app.config import get_settings
 from app.schemas import HealthResponse, ServiceMetaResponse
 
@@ -23,6 +25,8 @@ def create_app() -> FastAPI:
         version=__version__,
         description="Deterministic offline supply-chain SBOM & slopsquatting radar.",
     )
+    application.middleware("http")(body_size_guard)
+    application.include_router(api_router)
     application.mount(
         "/static",
         StaticFiles(directory=str(_APP_DIR / "static")),
