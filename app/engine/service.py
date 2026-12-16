@@ -14,6 +14,7 @@ from app.schemas import (
     ScenarioListResponse,
     ScenarioSummary,
 )
+from app.secops.audit import audit_analysis
 
 PREVIEW_CHARS = 8_000
 
@@ -23,9 +24,9 @@ def analyze_content(
     input_format: InputFormat | None = None,
     filename: str | None = None,
 ) -> AnalyzeResponse:
-    """Parse ``content`` offline and return its blast-radius analysis."""
+    """Parse ``content`` offline and return its blast-radius and risk analysis."""
     parsed = parse_supply_input(content, input_format, filename)
-    return analyze_graph(parsed, filename)
+    return audit_analysis(analyze_graph(parsed, filename))
 
 
 def scenario_summary(scenario: Scenario) -> ScenarioSummary:

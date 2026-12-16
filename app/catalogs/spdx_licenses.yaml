@@ -1,0 +1,75 @@
+# SupplyRadar SPDX license risk classification.
+#
+# Offline, deterministic, versioned catalog. Identifiers are matched
+# case-insensitively. Deprecated SPDX identifiers are listed explicitly so
+# legacy SBOMs and lockfiles classify consistently. Identifiers absent from
+# this catalog (including proprietary LicenseRef-* values) are "unknown".
+#
+# Categories (from most to least permissive):
+#   permissive        - attribution-only obligations.
+#   weak_copyleft     - file/library-scoped reciprocity.
+#   copyleft          - strong reciprocity, including network copyleft.
+#   source_available  - not OSI-approved; restrictive commercial terms.
+version: "2026.12.16"
+
+licenses:
+  # Permissive
+  - { id: 0BSD, name: "BSD Zero Clause License", category: permissive }
+  - { id: Apache-1.1, name: "Apache License 1.1", category: permissive }
+  - { id: Apache-2.0, name: "Apache License 2.0", category: permissive }
+  - { id: Artistic-2.0, name: "Artistic License 2.0", category: permissive }
+  - { id: BlueOak-1.0.0, name: "Blue Oak Model License 1.0.0", category: permissive }
+  - { id: BSD-1-Clause, name: "BSD 1-Clause License", category: permissive }
+  - { id: BSD-2-Clause, name: "BSD 2-Clause Simplified License", category: permissive }
+  - { id: BSD-3-Clause, name: "BSD 3-Clause New or Revised License", category: permissive }
+  - { id: BSL-1.0, name: "Boost Software License 1.0", category: permissive }
+  - { id: CC-BY-4.0, name: "Creative Commons Attribution 4.0", category: permissive }
+  - { id: CC0-1.0, name: "Creative Commons Zero v1.0 Universal", category: permissive }
+  - { id: HPND, name: "Historical Permission Notice and Disclaimer", category: permissive }
+  - { id: ISC, name: "ISC License", category: permissive }
+  - { id: MIT, name: "MIT License", category: permissive }
+  - { id: MIT-0, name: "MIT No Attribution", category: permissive }
+  - { id: PSF-2.0, name: "Python Software Foundation License 2.0", category: permissive }
+  - { id: Python-2.0, name: "Python License 2.0", category: permissive }
+  - { id: Unicode-DFS-2016, name: "Unicode License Agreement - Data Files and Software (2016)", category: permissive }
+  - { id: Unlicense, name: "The Unlicense", category: permissive }
+  - { id: X11, name: "X11 License", category: permissive }
+  - { id: Zlib, name: "zlib License", category: permissive }
+
+  # Weak copyleft
+  - { id: CDDL-1.0, name: "Common Development and Distribution License 1.0", category: weak_copyleft }
+  - { id: CDDL-1.1, name: "Common Development and Distribution License 1.1", category: weak_copyleft }
+  - { id: CPL-1.0, name: "Common Public License 1.0", category: weak_copyleft }
+  - { id: EPL-1.0, name: "Eclipse Public License 1.0", category: weak_copyleft }
+  - { id: EPL-2.0, name: "Eclipse Public License 2.0", category: weak_copyleft }
+  - { id: LGPL-2.0, name: "GNU Library General Public License v2 (deprecated id)", category: weak_copyleft }
+  - { id: LGPL-2.0-only, name: "GNU Library General Public License v2 only", category: weak_copyleft }
+  - { id: LGPL-2.0-or-later, name: "GNU Library General Public License v2 or later", category: weak_copyleft }
+  - { id: LGPL-2.1, name: "GNU Lesser General Public License v2.1 (deprecated id)", category: weak_copyleft }
+  - { id: LGPL-2.1-only, name: "GNU Lesser General Public License v2.1 only", category: weak_copyleft }
+  - { id: LGPL-2.1-or-later, name: "GNU Lesser General Public License v2.1 or later", category: weak_copyleft }
+  - { id: LGPL-3.0, name: "GNU Lesser General Public License v3.0 (deprecated id)", category: weak_copyleft }
+  - { id: LGPL-3.0-only, name: "GNU Lesser General Public License v3.0 only", category: weak_copyleft }
+  - { id: LGPL-3.0-or-later, name: "GNU Lesser General Public License v3.0 or later", category: weak_copyleft }
+  - { id: MPL-1.1, name: "Mozilla Public License 1.1", category: weak_copyleft }
+  - { id: MPL-2.0, name: "Mozilla Public License 2.0", category: weak_copyleft }
+
+  # Strong copyleft
+  - { id: AGPL-3.0, name: "GNU Affero General Public License v3.0 (deprecated id)", category: copyleft }
+  - { id: AGPL-3.0-only, name: "GNU Affero General Public License v3.0 only", category: copyleft }
+  - { id: AGPL-3.0-or-later, name: "GNU Affero General Public License v3.0 or later", category: copyleft }
+  - { id: CC-BY-SA-4.0, name: "Creative Commons Attribution Share Alike 4.0", category: copyleft }
+  - { id: EUPL-1.1, name: "European Union Public License 1.1", category: copyleft }
+  - { id: EUPL-1.2, name: "European Union Public License 1.2", category: copyleft }
+  - { id: GPL-2.0, name: "GNU General Public License v2.0 (deprecated id)", category: copyleft }
+  - { id: GPL-2.0-only, name: "GNU General Public License v2.0 only", category: copyleft }
+  - { id: GPL-2.0-or-later, name: "GNU General Public License v2.0 or later", category: copyleft }
+  - { id: GPL-3.0, name: "GNU General Public License v3.0 (deprecated id)", category: copyleft }
+  - { id: GPL-3.0-only, name: "GNU General Public License v3.0 only", category: copyleft }
+  - { id: GPL-3.0-or-later, name: "GNU General Public License v3.0 or later", category: copyleft }
+  - { id: OSL-3.0, name: "Open Software License 3.0", category: copyleft }
+
+  # Source-available (not OSI-approved)
+  - { id: BUSL-1.1, name: "Business Source License 1.1", category: source_available }
+  - { id: Elastic-2.0, name: "Elastic License 2.0", category: source_available }
+  - { id: SSPL-1.0, name: "Server Side Public License v1", category: source_available }

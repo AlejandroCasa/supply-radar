@@ -1,5 +1,7 @@
 """Pydantic v2 API contracts for SupplyRadar."""
 
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.engine.models import InputFormat
@@ -100,6 +102,55 @@ class AnalyzeRequest(BaseModel):
     filename: str | None = Field(default=None, max_length=255)
 
 
+FindingCategory = Literal[
+    "typosquatting", "ai_slopsquatting", "mutable_reference", "license_risk"
+]
+Severity = Literal["critical", "high", "medium", "low", "info"]
+LicenseCategory = Literal[
+    "permissive", "weak_copyleft", "copyleft", "source_available", "unknown"
+]
+
+
+class SecurityFinding(BaseModel):
+    """A deterministic offline supply-chain risk finding."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(description="Stable identifier: '<category>:<subject>'.")
+    category: FindingCategory
+    severity: Severity
+    signal: str = Field(description="Detector signal that produced the finding.")
+    package: str
+    ecosystem: str
+    node_id: str | None = Field(
+        default=None, description="Graph node id; null for direct name checks."
+    )
+    title: str
+    evidence: tuple[str, ...]
+    remediation: str
+    matched_package: str | None = Field(
+        default=None, description="Trusted package the name imitates, if any."
+    )
+    distance: int | None = Field(
+        default=None, ge=0, description="Damerau-Levenshtein distance, if any."
+    )
+    license_category: LicenseCategory | None = None
+
+
+class LicenseBreakdown(BaseModel):
+    """Count of non-root nodes per SPDX license risk category."""
+
+    model_config = ConfigDict(frozen=True)
+
+    catalog_version: str = ""
+    total: int = Field(default=0, ge=0)
+    permissive: int = Field(default=0, ge=0)
+    weak_copyleft: int = Field(default=0, ge=0)
+    copyleft: int = Field(default=0, ge=0)
+    source_available: int = Field(default=0, ge=0)
+    unknown: int = Field(default=0, ge=0)
+
+
 class AnalyzeResponse(BaseModel):
     """Structured dependency graph analysis result."""
 
@@ -112,6 +163,43 @@ class AnalyzeResponse(BaseModel):
     edges: tuple[DependencyEdge, ...]
     summary: GraphSummary
     warnings: tuple[str, ...]
+    findings: tuple[SecurityFinding, ...] = ()
+    license_breakdown: LicenseBreakdown = Field(default_factory=LicenseBreakdown)
+
+
+class SlopsquattingCheckRequest(BaseModel):
+    """Payload for ``POST /api/v1/slopsquatting/check``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ecosystem: str = Field(min_length=1, max_length=32, examples=["pypi"])
+    packages: list[Annotated[str, Field(min_length=1, max_length=214)]] = Field(
+        min_length=1, max_length=500, examples=[["reqeusts", "fastapi-jwt-helper"]]
+    )
+
+
+class PackageVerdict(BaseModel):
+    """Offline verdict for a single package name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    package: str
+    normalized: str
+    trusted: bool
+    findings: tuple[SecurityFinding, ...]
+
+
+class SlopsquattingCheckResponse(BaseModel):
+    """Offline slopsquatting/typosquatting verdicts for a list of names."""
+
+    model_config = ConfigDict(frozen=True)
+
+    ecosystem: str
+    catalog_version: str
+    supported: bool = Field(
+        description="Whether a trusted snapshot exists for this ecosystem."
+    )
+    results: tuple[PackageVerdict, ...]
 
 
 class ScenarioSummary(BaseModel):

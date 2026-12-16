@@ -18,7 +18,10 @@ from app.schemas import (
     AnalyzeResponse,
     ScenarioDetailResponse,
     ScenarioListResponse,
+    SlopsquattingCheckRequest,
+    SlopsquattingCheckResponse,
 )
+from app.secops.slopsquatting import check_packages
 
 ANALYZE_PATH = "/api/v1/analyze"
 # JSON string escaping can inflate the raw content, so the envelope cap is
@@ -66,6 +69,18 @@ def analyze(payload: AnalyzeRequest) -> AnalyzeResponse:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
+
+
+@router.post(
+    "/slopsquatting/check",
+    response_model=SlopsquattingCheckResponse,
+    tags=["secops"],
+)
+def check_slopsquatting(
+    payload: SlopsquattingCheckRequest,
+) -> SlopsquattingCheckResponse:
+    """Check package names against the offline trusted registry snapshot."""
+    return check_packages(payload.ecosystem, payload.packages)
 
 
 def _declared_length(request: Request) -> int | None:
