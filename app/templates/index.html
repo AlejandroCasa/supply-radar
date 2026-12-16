@@ -3,23 +3,190 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
   <title>{{ app_name }} — Supply-Chain Blast Radius Cockpit</title>
   <link rel="stylesheet" href="/static/css/cockpit.css">
 </head>
 <body>
-  <header class="topbar">
+  <header class="topbar" id="topbar">
     <div class="brand">
-      <span class="badge">OFFLINE L2</span>
-      <h1>{{ app_name }}</h1>
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1"/>
+        <circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1" opacity="0.6"/>
+        <circle cx="12" cy="12" r="1.8" fill="currentColor"/>
+        <path d="M12 12 L20.2 6.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+      </svg>
+      <h1 class="brand-name">{{ app_name }}</h1>
+      <span class="badge" title="Deterministic, fully offline analysis">OFFLINE L2</span>
+      <span class="version" id="service-version">v{{ version }}</span>
     </div>
-    <span class="version" id="service-version">v{{ version }}</span>
+
+    <nav class="scenario-switcher" id="scenario-switcher" aria-label="Demo scenarios">
+      <span class="eyebrow">Scenarios</span>
+      <div class="segmented" id="scenario-buttons" role="group" aria-label="Load demo scenario"></div>
+    </nav>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn" id="analyze-toggle" aria-expanded="false" aria-controls="analyze-panel">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2v9M4.5 7.5 8 11l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Analyze Input
+      </button>
+      <button type="button" class="btn" id="export-svg" disabled>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 2.5h6.5L13 6v7.5H3z M9.5 2.5V6H13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+        Export SVG
+      </button>
+      <button type="button" class="btn btn-primary" id="export-png" disabled>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2.5" y="3" width="11" height="10" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 11 6 7.5l3 3 2-2 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+        Export PNG 2x
+      </button>
+    </div>
   </header>
-  <main class="canvas">
-    <section class="panel">
-      <h2>Supply-Chain Radar Ready</h2>
-      <p id="status-line">Awaiting lockfile or CycloneDX SBOM input.</p>
+
+  <section class="analyze-panel" id="analyze-panel" aria-label="Analyze your own input" hidden>
+    <form class="analyze-form" id="analyze-form" novalidate>
+      <div class="analyze-input">
+        <label class="eyebrow" for="analyze-content">Paste lockfile, SBOM, or Dockerfile</label>
+        <textarea id="analyze-content" name="content" rows="8" spellcheck="false" autocomplete="off"
+          placeholder="uv.lock, package-lock.json, cyclonedx.json, or Dockerfile contents"></textarea>
+      </div>
+      <div class="analyze-options">
+        <label class="eyebrow" for="analyze-file">Or upload a file</label>
+        <input type="file" id="analyze-file" name="file"
+          accept=".lock,.json,.txt,Dockerfile,application/json,text/plain">
+        <label class="eyebrow" for="analyze-format">Format</label>
+        <select id="analyze-format" name="input_format">
+          <option value="">Auto-detect</option>
+          <option value="uv.lock">uv.lock</option>
+          <option value="package-lock.json">package-lock.json</option>
+          <option value="cyclonedx-json">CycloneDX JSON</option>
+          <option value="Dockerfile">Dockerfile</option>
+        </select>
+        <button type="submit" class="btn btn-primary" id="analyze-submit">Run offline analysis</button>
+        <p class="form-error" id="analyze-error" role="alert"></p>
+      </div>
+    </form>
+  </section>
+
+  <section class="kpi-bar" id="kpi-bar" aria-label="Supply-chain telemetry">
+    <div class="kpi" data-kpi="blast">
+      <span class="kpi-label">Blast Radius Score</span>
+      <span class="kpi-value" data-kpi-value>--</span>
+      <span class="kpi-meter" aria-hidden="true"><span class="kpi-meter-fill" data-kpi-meter></span></span>
+      <span class="kpi-sub" data-kpi-sub>0-100 composite exposure</span>
+    </div>
+    <div class="kpi" data-kpi="nodes">
+      <span class="kpi-label">Nodes (Direct / Transitive)</span>
+      <span class="kpi-value" data-kpi-value>--</span>
+      <span class="kpi-sub" data-kpi-sub>graph size</span>
+    </div>
+    <div class="kpi" data-kpi="cves">
+      <span class="kpi-label">Reachable CVEs</span>
+      <span class="kpi-value" data-kpi-value>--</span>
+      <span class="kpi-sub" data-kpi-sub>offline OSV catalog</span>
+    </div>
+    <div class="kpi" data-kpi="slop">
+      <span class="kpi-label">Slopsquat / Typosquat Alerts</span>
+      <span class="kpi-value" data-kpi-value>--</span>
+      <span class="kpi-sub" data-kpi-sub>curated registry snapshot</span>
+    </div>
+    <div class="kpi" data-kpi="drift">
+      <span class="kpi-label">Copyleft / Unpinned Drift</span>
+      <span class="kpi-value" data-kpi-value>--</span>
+      <span class="kpi-sub" data-kpi-sub>license and tag hygiene</span>
+    </div>
+  </section>
+
+  <main class="workspace" id="workspace">
+    <section class="panel graph-stage" id="graph-stage" aria-labelledby="graph-title">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title" id="graph-title">Dependency Blast Radius</h2>
+          <p class="panel-caption" id="graph-caption">Loading offline scenario</p>
+        </div>
+        <div class="graph-tools">
+          <div class="segmented" role="group" aria-label="Graph layout">
+            <button type="button" class="seg" data-layout="radial" aria-pressed="true">Radial Orbit</button>
+            <button type="button" class="seg" data-layout="layered" aria-pressed="false">Layered DAG</button>
+          </div>
+          <button type="button" class="btn btn-ghost" id="reset-view" title="Reset zoom and focus">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.8h2.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Reset
+          </button>
+        </div>
+      </div>
+      <div class="graph-canvas">
+        <svg id="graph-svg" class="graph-svg" role="img" aria-labelledby="graph-title graph-caption"
+          viewBox="0 0 1000 720" preserveAspectRatio="xMidYMid meet"></svg>
+        <p class="graph-hint">Scroll to zoom, drag to pan, click a node to trace its chain.</p>
+      </div>
+      <ul class="legend" id="graph-legend" aria-label="Graph legend">
+        <li data-legend="critical"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="lg-critical" cx="7" cy="7" r="5"/></svg>CVE Critical</li>
+        <li data-legend="high"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="lg-high" cx="7" cy="7" r="5"/></svg>CVE High</li>
+        <li data-legend="slop"><svg viewBox="0 0 14 14" aria-hidden="true"><path class="lg-slop" d="M7 1.5 12.5 7 7 12.5 1.5 7z"/></svg>AI Slopsquat / Typosquat</li>
+        <li data-legend="drift"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="lg-drift" cx="7" cy="7" r="4.5"/></svg>Mutable / Copyleft</li>
+        <li data-legend="safe"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="lg-safe" cx="7" cy="7" r="4.5"/></svg>Pinned / Safe</li>
+      </ul>
+    </section>
+
+    <aside class="panel inspector" id="inspector" aria-labelledby="inspector-title">
+      <div class="panel-head">
+        <h2 class="panel-title" id="inspector-title">Node &amp; Reachability Inspector</h2>
+      </div>
+      <p class="inspector-empty" id="inspector-empty">Select a node or a finding to trace its reachability chain from the root.</p>
+      <div class="inspector-body" id="inspector-body" hidden>
+        <div class="inspector-heading">
+          <h3 class="inspector-name" id="inspector-name"></h3>
+          <span class="chip" id="inspector-tone"></span>
+        </div>
+        <dl class="meta-grid" id="inspector-meta"></dl>
+        <h4 class="eyebrow">Reachability path</h4>
+        <ol class="breadcrumbs" id="inspector-path" aria-label="Path from root to selected node"></ol>
+        <h4 class="eyebrow">Matched findings</h4>
+        <ul class="finding-list" id="inspector-findings"></ul>
+        <h4 class="eyebrow">Remediation pin</h4>
+        <div class="pin-block">
+          <code class="pin" id="inspector-pin">--</code>
+          <button type="button" class="btn btn-ghost" id="copy-pin" disabled>
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="5" y="5" width="8.5" height="8.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M11 3V2.5H2.5V11H3" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+            <span id="copy-pin-label">Copy</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="panel risk-ledger" id="risk-ledger" aria-labelledby="ledger-title">
+      <div class="panel-head">
+        <h2 class="panel-title" id="ledger-title">Risk Ledger</h2>
+        <div class="tabs" role="tablist" aria-label="Risk ledger panels">
+          <button type="button" role="tab" class="tab" id="tab-vulns" data-tab="vulns" aria-controls="panel-vulns" aria-selected="true">OSV Vulnerabilities <span class="tab-count" data-count="vulns">0</span></button>
+          <button type="button" role="tab" class="tab" id="tab-slop" data-tab="slop" aria-controls="panel-slop" aria-selected="false" tabindex="-1">Slopsquatting &amp; Tags <span class="tab-count" data-count="slop">0</span></button>
+          <button type="button" role="tab" class="tab" id="tab-license" data-tab="license" aria-controls="panel-license" aria-selected="false" tabindex="-1">License Breakdown</button>
+          <button type="button" role="tab" class="tab" id="tab-input" data-tab="input" aria-controls="panel-input" aria-selected="false" tabindex="-1">Input Preview</button>
+        </div>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-vulns" aria-labelledby="tab-vulns">
+        <ul class="ledger-list" id="ledger-vulns"></ul>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-slop" aria-labelledby="tab-slop" hidden>
+        <ul class="ledger-list" id="ledger-slop"></ul>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-license" aria-labelledby="tab-license" hidden>
+        <div class="license-bar" id="license-bar" role="img" aria-label="License category proportions"></div>
+        <dl class="license-counts" id="license-counts"></dl>
+        <ul class="ledger-list license-findings" id="ledger-license"></ul>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="panel-input" aria-labelledby="tab-input" hidden>
+        <p class="panel-caption" id="input-caption"></p>
+        <pre class="input-preview" id="input-preview"></pre>
+      </div>
     </section>
   </main>
+
+  <footer class="statusbar">
+    <span class="status-dot" aria-hidden="true"></span>
+    <p id="status-line" role="status" aria-live="polite">Awaiting lockfile or CycloneDX SBOM input.</p>
+  </footer>
+
   <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>
