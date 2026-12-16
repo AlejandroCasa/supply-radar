@@ -11,6 +11,7 @@ from app.schemas import (
     SecurityFinding,
 )
 from app.secops.licenses import audit_licenses
+from app.secops.osv import match_vulnerabilities
 from app.secops.slopsquatting import mutable_reference_finding, node_name_finding
 
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
@@ -52,8 +53,15 @@ def audit_nodes(
 
 
 def audit_analysis(response: AnalyzeResponse) -> AnalyzeResponse:
-    """Return ``response`` enriched with findings and a license breakdown."""
+    """Return ``response`` enriched with findings, licenses, and OSV matches."""
     findings, breakdown = audit_nodes(response.nodes, frozenset(response.roots))
+    vulnerabilities = match_vulnerabilities(
+        response.nodes, response.edges, response.roots
+    )
     return response.model_copy(
-        update={"findings": findings, "license_breakdown": breakdown}
+        update={
+            "findings": findings,
+            "license_breakdown": breakdown,
+            "vulnerabilities": vulnerabilities,
+        }
     )

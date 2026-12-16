@@ -151,6 +151,36 @@ class LicenseBreakdown(BaseModel):
     unknown: int = Field(default=0, ge=0)
 
 
+class VulnerabilityFinding(BaseModel):
+    """An offline OSV advisory matched to a node, with its reachability."""
+
+    model_config = ConfigDict(frozen=True)
+
+    advisory_id: str = Field(description="OSV identifier, e.g. 'GHSA-xxxx-xxxx-xxxx'.")
+    aliases: tuple[str, ...] = Field(description="Aliases such as CVE identifiers.")
+    severity: Severity
+    cvss_score: float | None = Field(default=None, ge=0.0, le=10.0)
+    node_id: str
+    package_name: str
+    ecosystem: str
+    installed_version: str | None
+    fixed_version: str | None = Field(
+        description="Lowest release fixing this advisory above the installed one."
+    )
+    recommended_pin: str | None = Field(
+        description="Exact pin clearing every fixable advisory for this package."
+    )
+    direct: bool
+    reachability_paths: tuple[tuple[str, ...], ...] = Field(
+        description="Shortest node-id paths 'root -> ... -> vulnerable' (bounded)."
+    )
+    shortest_depth: int | None = Field(default=None, ge=0)
+    exposed_roots: tuple[str, ...] = ()
+    summary: str
+    remediation: str = ""
+    references: tuple[str, ...] = ()
+
+
 class AnalyzeResponse(BaseModel):
     """Structured dependency graph analysis result."""
 
@@ -165,6 +195,7 @@ class AnalyzeResponse(BaseModel):
     warnings: tuple[str, ...]
     findings: tuple[SecurityFinding, ...] = ()
     license_breakdown: LicenseBreakdown = Field(default_factory=LicenseBreakdown)
+    vulnerabilities: tuple[VulnerabilityFinding, ...] = ()
 
 
 class SlopsquattingCheckRequest(BaseModel):

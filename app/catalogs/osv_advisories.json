@@ -1,0 +1,1457 @@
+{
+  "catalog_version": "2026.12.16",
+  "description": "Curated offline snapshot of OSV advisories (OSV schema 1.6). Severity and CVSS base scores are mirrored in database_specific for deterministic offline ranking.",
+  "advisories": [
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-jf85-cpcp-j695",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2019-07-10T19:45:23Z",
+      "aliases": [
+        "CVE-2019-10744"
+      ],
+      "summary": "Prototype pollution in lodash defaultsDeep",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "lodash",
+            "purl": "pkg:npm/lodash"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "4.17.12"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2019-10744"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-jf85-cpcp-j695"
+        }
+      ],
+      "database_specific": {
+        "severity": "CRITICAL",
+        "cvss_score": 9.1
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-p6mc-m468-83gw",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2020-07-15T19:15:48Z",
+      "aliases": [
+        "CVE-2020-8203"
+      ],
+      "summary": "Prototype pollution in lodash zipObjectDeep",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "lodash",
+            "purl": "pkg:npm/lodash"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "3.7.0"
+                },
+                {
+                  "fixed": "4.17.19"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-8203"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-p6mc-m468-83gw"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.4
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-35jh-r3h4-6jhm",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2021-05-06T16:05:51Z",
+      "aliases": [
+        "CVE-2021-23337"
+      ],
+      "summary": "Command injection in lodash template",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "lodash",
+            "purl": "pkg:npm/lodash"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "4.17.21"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-23337"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.2
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-29mw-wpgm-hmr9",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2022-01-06T20:30:46Z",
+      "aliases": [
+        "CVE-2020-28500"
+      ],
+      "summary": "Regular expression denial of service (ReDoS) in lodash toNumber, trim and trimEnd",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "lodash",
+            "purl": "pkg:npm/lodash"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "4.0.0"
+                },
+                {
+                  "fixed": "4.17.21"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-28500"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-29mw-wpgm-hmr9"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 5.3
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-xvch-5gv4-984h",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2022-03-18T00:01:09Z",
+      "aliases": [
+        "CVE-2021-44906"
+      ],
+      "summary": "Prototype pollution in minimist",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "minimist",
+            "purl": "pkg:npm/minimist"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "0.2.4"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "1.0.0"
+                },
+                {
+                  "fixed": "1.2.6"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44906"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-xvch-5gv4-984h"
+        }
+      ],
+      "database_specific": {
+        "severity": "CRITICAL",
+        "cvss_score": 9.8
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-vh95-rmgr-6w4m",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2020-04-03T21:48:32Z",
+      "aliases": [
+        "CVE-2020-7598"
+      ],
+      "summary": "Prototype pollution in minimist argument parsing",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "minimist",
+            "purl": "pkg:npm/minimist"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "0.2.1"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "1.0.0"
+                },
+                {
+                  "fixed": "1.2.3"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-7598"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-vh95-rmgr-6w4m"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 5.6
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-fwr7-v2mv-hh25",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2022-04-07T00:00:17Z",
+      "aliases": [
+        "CVE-2021-43138"
+      ],
+      "summary": "Prototype pollution in async mapValues",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "async",
+            "purl": "pkg:npm/async"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "2.0.0"
+                },
+                {
+                  "fixed": "2.6.4"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "3.0.0"
+                },
+                {
+                  "fixed": "3.2.2"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-43138"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-fwr7-v2mv-hh25"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.8
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-f2jv-r9rf-7988",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2021-05-04T17:42:06Z",
+      "aliases": [
+        "CVE-2021-23369"
+      ],
+      "summary": "Remote code execution in handlebars when compiling templates",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "handlebars",
+            "purl": "pkg:npm/handlebars"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "4.7.7"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-23369"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-f2jv-r9rf-7988"
+        }
+      ],
+      "database_specific": {
+        "severity": "CRITICAL",
+        "cvss_score": 9.8
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-hrpp-h998-j3pp",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2022-11-27T00:30:50Z",
+      "aliases": [
+        "CVE-2022-24999"
+      ],
+      "summary": "Prototype poisoning in qs leading to denial of service",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "qs",
+            "purl": "pkg:npm/qs"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "6.7.0"
+                },
+                {
+                  "fixed": "6.7.3"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "6.8.0"
+                },
+                {
+                  "fixed": "6.8.3"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "6.9.0"
+                },
+                {
+                  "fixed": "6.9.7"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "6.10.0"
+                },
+                {
+                  "fixed": "6.10.3"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-24999"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-hrpp-h998-j3pp"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.5
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-qwcr-r2fm-qrc7",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-09-10T19:41:04Z",
+      "aliases": [
+        "CVE-2024-45590"
+      ],
+      "summary": "Denial of service in body-parser when URL encoding is enabled",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "body-parser",
+            "purl": "pkg:npm/body-parser"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "1.20.3"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-45590"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-qwcr-r2fm-qrc7"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.5
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-rv95-896h-c2vc",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-03-25T19:40:26Z",
+      "aliases": [
+        "CVE-2024-29041"
+      ],
+      "summary": "Open redirect in express with malformed URLs",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "express",
+            "purl": "pkg:npm/express"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "4.19.2"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "5.0.0-alpha.1"
+                },
+                {
+                  "fixed": "5.0.0-beta.3"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-29041"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-rv95-896h-c2vc"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 6.1
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-wf5p-g6vw-rhxx",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2023-11-08T21:30:37Z",
+      "aliases": [
+        "CVE-2023-45857"
+      ],
+      "summary": "Cross-site request forgery token exposure in axios",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "axios",
+            "purl": "pkg:npm/axios"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0.8.1"
+                },
+                {
+                  "fixed": "0.28.0"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "1.0.0"
+                },
+                {
+                  "fixed": "1.6.0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-45857"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-wf5p-g6vw-rhxx"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 6.5
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-qwph-4952-7xr6",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2022-12-22T19:31:28Z",
+      "aliases": [
+        "CVE-2022-23540"
+      ],
+      "summary": "Insecure default algorithm in jsonwebtoken verify allows signature bypass",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:H/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "jsonwebtoken",
+            "purl": "pkg:npm/jsonwebtoken"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "9.0.0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2022-23540"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-qwph-4952-7xr6"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 6.4
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-j8r2-6x86-q33q",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2023-05-22T20:36:32Z",
+      "aliases": [
+        "CVE-2023-32681"
+      ],
+      "summary": "Unintended leak of Proxy-Authorization header in requests",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "requests",
+            "purl": "pkg:pypi/requests"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "2.3.0"
+                },
+                {
+                  "fixed": "2.31.0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-32681"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-j8r2-6x86-q33q"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 6.1
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-9wx4-h78v-vm56",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-05-20T20:15:00Z",
+      "aliases": [
+        "CVE-2024-35195"
+      ],
+      "summary": "requests Session keeps verify=False for subsequent requests to the same host",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "requests",
+            "purl": "pkg:pypi/requests"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "2.32.0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-35195"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-9wx4-h78v-vm56"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 5.6
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-9hjg-9r4m-mvj7",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2025-06-09T19:06:08Z",
+      "aliases": [
+        "CVE-2024-47081"
+      ],
+      "summary": "requests .netrc credentials leak via malicious URLs",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "requests",
+            "purl": "pkg:pypi/requests"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "2.32.4"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-47081"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-9hjg-9r4m-mvj7"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 5.3
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-34jh-p97f-mpxf",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-06-17T19:09:15Z",
+      "aliases": [
+        "CVE-2024-37891"
+      ],
+      "summary": "urllib3 keeps Proxy-Authorization header across cross-origin redirects",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:N/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "urllib3",
+            "purl": "pkg:pypi/urllib3"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "1.26.19"
+                }
+              ]
+            },
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "2.0.0"
+                },
+                {
+                  "fixed": "2.2.2"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-37891"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-34jh-p97f-mpxf"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 4.4
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-pq67-6m6q-mj2v",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2025-06-18T18:19:29Z",
+      "aliases": [
+        "CVE-2025-50181"
+      ],
+      "summary": "urllib3 redirects are not disabled when retries are disabled on PoolManager",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "urllib3",
+            "purl": "pkg:pypi/urllib3"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "2.5.0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2025-50181"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-pq67-6m6q-mj2v"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 5.3
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-h5c8-rqwp-cp95",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-01-11T15:20:48Z",
+      "aliases": [
+        "CVE-2024-22195"
+      ],
+      "summary": "Cross-site scripting in Jinja2 xmlattr filter",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "jinja2",
+            "purl": "pkg:pypi/jinja2"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "3.1.3"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-22195"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-h5c8-rqwp-cp95"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 5.4
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-gmj6-6f8f-6699",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-12-23T17:32:34Z",
+      "aliases": [
+        "CVE-2024-56201"
+      ],
+      "summary": "Jinja2 sandbox breakout through malicious filenames",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:H/I:H/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "jinja2",
+            "purl": "pkg:pypi/jinja2"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "3.0.0"
+                },
+                {
+                  "fixed": "3.1.5"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-56201"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-gmj6-6f8f-6699"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 5.4
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-3ww4-gg4f-jr7f",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-02-05T21:30:30Z",
+      "aliases": [
+        "CVE-2023-50782"
+      ],
+      "summary": "Bleichenbacher timing oracle in cryptography RSA decryption",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "cryptography",
+            "purl": "pkg:pypi/cryptography"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "42.0.0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2023-50782"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-3ww4-gg4f-jr7f"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.5
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-6vqw-3v5j-54x4",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-02-21T17:13:54Z",
+      "aliases": [
+        "CVE-2024-26130"
+      ],
+      "summary": "NULL pointer dereference in cryptography PKCS12 serialization",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "cryptography",
+            "purl": "pkg:pypi/cryptography"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "38.0.0"
+                },
+                {
+                  "fixed": "42.0.4"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-26130"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-6vqw-3v5j-54x4"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.5
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-8q59-q68h-6hv4",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2021-03-29T16:35:57Z",
+      "aliases": [
+        "CVE-2020-14343"
+      ],
+      "summary": "Arbitrary code execution in PyYAML full_load",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "PyYAML",
+            "purl": "pkg:pypi/pyyaml"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "5.4"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-14343"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-8q59-q68h-6hv4"
+        }
+      ],
+      "database_specific": {
+        "severity": "CRITICAL",
+        "cvss_score": 9.8
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-f96h-pmfr-66vw",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-10-15T15:42:53Z",
+      "aliases": [
+        "CVE-2024-47874"
+      ],
+      "summary": "Denial of service in Starlette multipart/form-data parsing",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "starlette",
+            "purl": "pkg:pypi/starlette"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "0.40.0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-47874"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-f96h-pmfr-66vw"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.5
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-2c2j-9gv5-cj73",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2025-07-21T19:32:27Z",
+      "aliases": [
+        "CVE-2025-54121"
+      ],
+      "summary": "Starlette blocks the event loop when parsing large multipart files",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "starlette",
+            "purl": "pkg:pypi/starlette"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "0.47.2"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2025-54121"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-2c2j-9gv5-cj73"
+        }
+      ],
+      "database_specific": {
+        "severity": "MEDIUM",
+        "cvss_score": 5.3
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-qf9m-vfgh-m389",
+      "modified": "2026-12-01T00:00:00Z",
+      "published": "2024-02-05T15:30:28Z",
+      "aliases": [
+        "CVE-2024-24762"
+      ],
+      "summary": "ReDoS in FastAPI form data Content-Type header parsing",
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+        }
+      ],
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "fastapi",
+            "purl": "pkg:pypi/fastapi"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "0.109.1"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2024-24762"
+        },
+        {
+          "type": "WEB",
+          "url": "https://github.com/advisories/GHSA-qf9m-vfgh-m389"
+        }
+      ],
+      "database_specific": {
+        "severity": "HIGH",
+        "cvss_score": 7.5
+      }
+    }
+  ]
+}

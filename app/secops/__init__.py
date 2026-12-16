@@ -1,1 +1,1 @@
-"""Deterministic offline supply-chain security detectors (slopsquatting, licenses)."""
+"""Deterministic offline supply-chain detectors (slopsquatting, licenses, OSV)."""
