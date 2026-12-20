@@ -61,46 +61,70 @@ CTO_BASH_GUARDRAILS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-QUALITY_GATE_COMMANDS: tuple[tuple[str, list[str]], ...] = (
-    ("ruff", ["uv", "run", "--no-sync", "ruff", "check", "."]),
-    ("ruff-format", ["uv", "run", "--no-sync", "ruff", "format", "--check", "."]),
-    (
-        "mypy",
-        ["uv", "run", "--no-sync", "mypy", "--strict", "app", "tests", "scripts"],
-    ),
-    (
-        "bandit",
-        ["uv", "run", "--no-sync", "bandit", "-c", "pyproject.toml", "-r", "app/"],
-    ),
-    (
-        "xenon",
-        [
-            "uv",
-            "run",
-            "--no-sync",
+
+def _active_package_dir(root: Path | None = None) -> str:
+    """Return the active Python package directory ('supply_radar' or legacy 'app')."""
+    base = root or Path(".")
+    return "supply_radar" if (base / "supply_radar").is_dir() else "app"
+
+
+def quality_gate_commands(
+    package_dir: str | None = None,
+) -> tuple[tuple[str, list[str]], ...]:
+    """Build L2 quality gate commands targeting the active package directory."""
+    pkg = package_dir or _active_package_dir()
+    return (
+        ("ruff", ["uv", "run", "--no-sync", "ruff", "check", "."]),
+        ("ruff-format", ["uv", "run", "--no-sync", "ruff", "format", "--check", "."]),
+        (
+            "mypy",
+            ["uv", "run", "--no-sync", "mypy", "--strict", pkg, "tests", "scripts"],
+        ),
+        (
+            "bandit",
+            [
+                "uv",
+                "run",
+                "--no-sync",
+                "bandit",
+                "-c",
+                "pyproject.toml",
+                "-r",
+                f"{pkg}/",
+            ],
+        ),
+        (
             "xenon",
-            "--max-absolute",
-            "B",
-            "--max-modules",
-            "A",
-            "--max-average",
-            "A",
-            "app/",
-        ],
-    ),
-    (
-        "pytest",
-        [
-            "uv",
-            "run",
-            "--no-sync",
+            [
+                "uv",
+                "run",
+                "--no-sync",
+                "xenon",
+                "--max-absolute",
+                "B",
+                "--max-modules",
+                "A",
+                "--max-average",
+                "A",
+                f"{pkg}/",
+            ],
+        ),
+        (
             "pytest",
-            "-q",
-            "--cov=app",
-            "--cov-fail-under=85",
-        ],
-    ),
-)
+            [
+                "uv",
+                "run",
+                "--no-sync",
+                "pytest",
+                "-q",
+                f"--cov={pkg}",
+                "--cov-fail-under=85",
+            ],
+        ),
+    )
+
+
+QUALITY_GATE_COMMANDS: tuple[tuple[str, list[str]], ...] = quality_gate_commands()
 
 
 def _normalize_path(raw_path: str) -> str:
@@ -186,9 +210,10 @@ def check_zero_emoji_ui(
     static_dir: Path | None = None,
 ) -> tuple[bool, list[str]]:
     """Verify UI templates and static ES/CSS assets uphold the zero-emoji invariant."""
+    pkg = _active_package_dir()
     roots = [
-        templates_dir or Path("app/templates"),
-        static_dir or Path("app/static"),
+        templates_dir or Path(f"{pkg}/templates"),
+        static_dir or Path(f"{pkg}/static"),
     ]
     files_to_scan: list[Path] = []
     for root in roots:
@@ -213,7 +238,7 @@ def run_stop_gate(
     if not ui_ok:
         return 2, f"[CTO Stop Gate Blocked: zero-emoji UI] {ui_violations}"
 
-    for gate_name, cmd in QUALITY_GATE_COMMANDS:
+    for gate_name, cmd in quality_gate_commands():
         try:
             proc = subprocess.run(
                 cmd,
