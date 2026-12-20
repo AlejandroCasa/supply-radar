@@ -263,3 +263,167 @@ class ScenarioDetailResponse(BaseModel):
     input_preview: str
     input_truncated: bool
     analysis: AnalyzeResponse
+
+
+# --------------------------------------------------------------------------- #
+# Snapshot persistence contracts
+# --------------------------------------------------------------------------- #
+
+
+class SnapshotCreateRequest(AnalyzeRequest):
+    """Payload for ``POST /api/v1/snapshots``: an analyze request plus a label."""
+
+    ref_label: str | None = Field(
+        default=None,
+        max_length=255,
+        description="Optional branch, PR, or commit label (e.g. 'main', 'pr-42').",
+    )
+
+
+class SnapshotRecord(BaseModel):
+    """Metadata of a persisted analysis snapshot."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    payload_sha256: str = Field(min_length=64, max_length=64)
+    input_format: InputFormat
+    filename: str | None
+    ref_label: str | None
+    blast_radius_score: int = Field(ge=0, le=100)
+    node_count: int = Field(ge=0)
+    vulnerability_count: int = Field(ge=0)
+    finding_count: int = Field(ge=0)
+    created_at: str = Field(description="ISO-8601 UTC creation timestamp.")
+
+
+class SnapshotDetailResponse(BaseModel):
+    """A persisted snapshot together with its full stored analysis."""
+
+    model_config = ConfigDict(frozen=True)
+
+    snapshot: SnapshotRecord
+    analysis: AnalyzeResponse
+    deduplicated: bool = Field(
+        default=False,
+        description="True when an identical snapshot already existed and was reused.",
+    )
+
+
+class SnapshotListResponse(BaseModel):
+    """Most recent persisted snapshots, newest first."""
+
+    model_config = ConfigDict(frozen=True)
+
+    snapshots: tuple[SnapshotRecord, ...]
+
+
+# --------------------------------------------------------------------------- #
+# Structural PR dependency diff contracts
+# --------------------------------------------------------------------------- #
+
+
+class DiffRequest(BaseModel):
+    """Payload for ``POST /api/v1/diff``: inline payloads or stored snapshot ids."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base: AnalyzeRequest | None = None
+    head: AnalyzeRequest | None = None
+    base_snapshot_id: str | None = Field(default=None, max_length=64)
+    head_snapshot_id: str | None = Field(default=None, max_length=64)
+
+
+class PackageChange(BaseModel):
+    """A package added to or removed from the dependency graph."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    ecosystem: str
+    versions: tuple[str, ...]
+    direct: bool
+    license: str | None
+    license_category: LicenseCategory
+
+
+class VersionChange(BaseModel):
+    """A package present on both sides whose resolved version(s) changed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    ecosystem: str
+    base_versions: tuple[str, ...]
+    head_versions: tuple[str, ...]
+    direct: bool
+
+
+class LicenseChange(BaseModel):
+    """A package whose SPDX license or license category drifted."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    ecosystem: str
+    base_license: str | None
+    head_license: str | None
+    base_category: LicenseCategory | None
+    head_category: LicenseCategory
+    change: Literal["changed", "added_non_permissive"]
+
+
+class LicenseCategoryDelta(BaseModel):
+    """Per-category ``head - base`` license breakdown deltas."""
+
+    model_config = ConfigDict(frozen=True)
+
+    total: int = 0
+    permissive: int = 0
+    weak_copyleft: int = 0
+    copyleft: int = 0
+    source_available: int = 0
+    unknown: int = 0
+
+
+class LicenseDrift(BaseModel):
+    """License changes between base and head."""
+
+    model_config = ConfigDict(frozen=True)
+
+    changes: tuple[LicenseChange, ...]
+    category_deltas: LicenseCategoryDelta
+
+
+RiskVerdict = Literal["increased_risk", "reduced_risk", "unchanged"]
+
+
+class BlastRadiusDelta(BaseModel):
+    """Graph-level metric deltas and the overall deterministic verdict."""
+
+    model_config = ConfigDict(frozen=True)
+
+    base_score: int
+    head_score: int
+    score_delta: int
+    total_nodes_delta: int
+    unpinned_delta: int
+    verdict: RiskVerdict
+
+
+class SupplyDiffResponse(BaseModel):
+    """Structural ``base`` vs ``head`` supply-chain diff for a pull request."""
+
+    model_config = ConfigDict(frozen=True)
+
+    added_packages: tuple[PackageChange, ...]
+    removed_packages: tuple[PackageChange, ...]
+    version_changes: tuple[VersionChange, ...]
+    added_direct_count: int = Field(ge=0)
+    added_transitive_count: int = Field(ge=0)
+    introduced_vulnerabilities: tuple[VulnerabilityFinding, ...]
+    resolved_vulnerabilities: tuple[VulnerabilityFinding, ...]
+    introduced_findings: tuple[SecurityFinding, ...]
+    resolved_findings: tuple[SecurityFinding, ...]
+    license_drift: LicenseDrift
+    blast_radius_delta: BlastRadiusDelta
