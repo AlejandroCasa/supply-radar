@@ -15,14 +15,14 @@ from functools import lru_cache
 from types import MappingProxyType
 from typing import Literal
 
-from app.schemas import (
+from supply_radar.schemas import (
     DependencyNode,
     PackageVerdict,
     SecurityFinding,
     Severity,
     SlopsquattingCheckResponse,
 )
-from app.secops.catalog import Normalization, TrustedCatalog, trusted_catalog
+from supply_radar.secops.catalog import Normalization, TrustedCatalog, trusted_catalog
 
 NameCategory = Literal["typosquatting", "ai_slopsquatting"]
 

@@ -31,15 +31,20 @@ from pydantic import (
     model_validator,
 )
 
-from app.schemas import DependencyEdge, DependencyNode, Severity, VulnerabilityFinding
-from app.secops.catalog import CATALOG_DIR, CatalogError
-from app.secops.reachability import (
+from supply_radar.schemas import (
+    DependencyEdge,
+    DependencyNode,
+    Severity,
+    VulnerabilityFinding,
+)
+from supply_radar.secops.catalog import CATALOG_DIR, CatalogError
+from supply_radar.secops.reachability import (
     DEFAULT_MAX_PATHS,
     Reachability,
     ReachabilityGraph,
 )
-from app.secops.slopsquatting import normalize_name
-from app.secops.versions import VersionKey, VersionParser, version_parser
+from supply_radar.secops.slopsquatting import normalize_name
+from supply_radar.secops.versions import VersionKey, VersionParser, version_parser
 
 OSV_ADVISORIES_FILE = "osv_advisories.json"
 
@@ -354,7 +359,7 @@ def read_json(path: Path) -> object:
 def advisory_database(path: Path | None = None) -> AdvisoryDatabase:
     """Load, validate, and compile an OSV catalog once per path.
 
-    ``path`` defaults to the bundled ``app/catalogs/osv_advisories.json``; a
+    ``path`` defaults to the bundled ``supply_radar/catalogs/osv_advisories.json``; a
     custom path enables deterministic fixtures in tests or air-gapped mirrors.
     """
     source = path if path is not None else CATALOG_DIR / OSV_ADVISORIES_FILE

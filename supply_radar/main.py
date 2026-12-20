@@ -7,11 +7,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app import __version__
-from app.api import body_size_guard
-from app.api import router as api_router
-from app.config import get_settings
-from app.schemas import HealthResponse, ServiceMetaResponse
+from supply_radar import __version__
+from supply_radar.api import body_size_guard
+from supply_radar.api import router as api_router
+from supply_radar.config import get_settings
+from supply_radar.schemas import HealthResponse, ServiceMetaResponse
 
 _APP_DIR = Path(__file__).resolve().parent
 _TEMPLATES = Jinja2Templates(directory=str(_APP_DIR / "templates"))

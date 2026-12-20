@@ -12,8 +12,13 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from app.engine.models import InputFormat, PackageRecord, ParsedGraph, SupplyParseError
-from app.engine.parsers.installers import packages_from_command
+from supply_radar.engine.models import (
+    InputFormat,
+    PackageRecord,
+    ParsedGraph,
+    SupplyParseError,
+)
+from supply_radar.engine.parsers.installers import packages_from_command
 
 _VARIABLE = re.compile(r"\$\{(\w+)(?::-([^}]*))?\}|\$(\w+)")
 _SCRATCH = "scratch"

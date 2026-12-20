@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.engine.models import InputFormat
-from app.main import app
+from supply_radar.engine.models import InputFormat
+from supply_radar.main import app
 
-_STATIC_DIR = Path(__file__).resolve().parents[1] / "app" / "static"
-_TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "app" / "templates"
+_STATIC_DIR = Path(__file__).resolve().parents[1] / "supply_radar" / "static"
+_TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "supply_radar" / "templates"
 
 # Broader than the stop-gate pattern: pictographs, dingbats, symbols, VS16.
 _EMOJI_RANGES = (

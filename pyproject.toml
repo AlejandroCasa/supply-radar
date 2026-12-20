@@ -4,6 +4,33 @@ version = "0.1.0"
 description = "Deterministic offline supply-chain blast-radius, SBOM CycloneDX, CVE reachability, and AI slopsquatting detector."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "AlejandroCasa", email = "a.casarodriguez@gmail.com" }]
+keywords = [
+    "supply-chain",
+    "sbom",
+    "cyclonedx",
+    "security",
+    "slopsquatting",
+    "dependency-graph",
+    "osv",
+    "sast",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+    "Typing :: Typed",
+]
 dependencies = [
     "fastapi>=0.115.0,<1.0.0",
     "uvicorn[standard]>=0.32.0,<1.0.0",
@@ -28,7 +55,7 @@ dev = [
 ]
 
 [project.scripts]
-supply-radar = "app.cli:main"
+supply-radar = "supply_radar.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.10.0,<0.14.0"]
@@ -39,7 +66,7 @@ package = true
 
 [tool.uv.build-backend]
 module-root = ""
-module-name = "app"
+module-name = "supply_radar"
 
 [tool.ruff]
 line-length = 88
@@ -71,7 +98,7 @@ addopts = "-q"
 
 [tool.coverage.run]
 branch = true
-source = ["app"]
+source = ["supply_radar"]
 
 [tool.coverage.report]
 show_missing = true

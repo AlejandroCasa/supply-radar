@@ -5,8 +5,13 @@ from __future__ import annotations
 from collections import deque
 from typing import Any
 
-from app.engine.models import InputFormat, PackageRecord, ParsedGraph, SupplyParseError
-from app.engine.parsers._common import load_json_object, optional_str
+from supply_radar.engine.models import (
+    InputFormat,
+    PackageRecord,
+    ParsedGraph,
+    SupplyParseError,
+)
+from supply_radar.engine.parsers._common import load_json_object, optional_str
 
 _SUPPORTED_SPECS = frozenset({"1.5", "1.6"})
 _CONTAINER_ECOSYSTEMS = frozenset({"docker", "oci"})

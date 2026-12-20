@@ -3,9 +3,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import __version__
-from app.cli import main as cli_main
-from app.main import app
+from supply_radar import __version__
+from supply_radar.cli import main as cli_main
+from supply_radar.main import app
 
 
 def test_healthz_returns_ok() -> None:

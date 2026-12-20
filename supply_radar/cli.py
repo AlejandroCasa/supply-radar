@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from app import __version__
+from supply_radar import __version__
 
 
 def build_parser() -> argparse.ArgumentParser:

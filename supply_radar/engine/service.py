@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from app.engine.graph import analyze_graph
-from app.engine.models import InputFormat
-from app.engine.parsers import parse_supply_input
-from app.engine.scenarios import SCENARIOS, Scenario, get_scenario
-from app.schemas import (
+from supply_radar.engine.graph import analyze_graph
+from supply_radar.engine.models import InputFormat
+from supply_radar.engine.parsers import parse_supply_input
+from supply_radar.engine.scenarios import SCENARIOS, Scenario, get_scenario
+from supply_radar.schemas import (
     AnalyzeResponse,
     ScenarioDetailResponse,
     ScenarioListResponse,
     ScenarioSummary,
 )
-from app.secops.audit import audit_analysis
+from supply_radar.secops.audit import audit_analysis
 
 PREVIEW_CHARS = 8_000
 

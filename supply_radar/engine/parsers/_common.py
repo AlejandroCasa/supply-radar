@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from app.engine.models import SupplyParseError
+from supply_radar.engine.models import SupplyParseError
 
 
 def optional_str(value: object) -> str | None:

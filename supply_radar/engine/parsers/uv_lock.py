@@ -6,8 +6,13 @@ import re
 import tomllib
 from typing import Any
 
-from app.engine.models import InputFormat, PackageRecord, ParsedGraph, SupplyParseError
-from app.engine.parsers._common import optional_str
+from supply_radar.engine.models import (
+    InputFormat,
+    PackageRecord,
+    ParsedGraph,
+    SupplyParseError,
+)
+from supply_radar.engine.parsers._common import optional_str
 
 _ECOSYSTEM = "pypi"
 _ROOT_SOURCE_KEYS = ("editable", "virtual")

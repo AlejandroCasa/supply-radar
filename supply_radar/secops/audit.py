@@ -4,15 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 
-from app.schemas import (
+from supply_radar.schemas import (
     AnalyzeResponse,
     DependencyNode,
     LicenseBreakdown,
     SecurityFinding,
 )
-from app.secops.licenses import audit_licenses
-from app.secops.osv import match_vulnerabilities
-from app.secops.slopsquatting import mutable_reference_finding, node_name_finding
+from supply_radar.secops.licenses import audit_licenses
+from supply_radar.secops.osv import match_vulnerabilities
+from supply_radar.secops.slopsquatting import (
+    mutable_reference_finding,
+    node_name_finding,
+)
 
 _SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 _CATEGORY_RANK = {

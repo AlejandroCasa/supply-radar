@@ -6,17 +6,17 @@ import posixpath
 import re
 from collections.abc import Callable
 
-from app.engine.models import (
+from supply_radar.engine.models import (
     MAX_INPUT_BYTES,
     InputFormat,
     ParsedGraph,
     SupplyInputTooLargeError,
     SupplyParseError,
 )
-from app.engine.parsers.cyclonedx import parse_cyclonedx
-from app.engine.parsers.dockerfile import parse_dockerfile
-from app.engine.parsers.package_lock import parse_package_lock
-from app.engine.parsers.uv_lock import parse_uv_lock
+from supply_radar.engine.parsers.cyclonedx import parse_cyclonedx
+from supply_radar.engine.parsers.dockerfile import parse_dockerfile
+from supply_radar.engine.parsers.package_lock import parse_package_lock
+from supply_radar.engine.parsers.uv_lock import parse_uv_lock
 
 __all__ = ["detect_format", "enforce_size_limit", "parse_supply_input"]
 

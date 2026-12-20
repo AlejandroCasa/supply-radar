@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.engine.models import InputFormat
+from supply_radar.engine.models import InputFormat
 
 
 @dataclass(frozen=True, slots=True)

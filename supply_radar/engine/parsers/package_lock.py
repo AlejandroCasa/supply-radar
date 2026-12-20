@@ -4,8 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.engine.models import InputFormat, PackageRecord, ParsedGraph, SupplyParseError
-from app.engine.parsers._common import load_json_object, optional_str
+from supply_radar.engine.models import (
+    InputFormat,
+    PackageRecord,
+    ParsedGraph,
+    SupplyParseError,
+)
+from supply_radar.engine.parsers._common import load_json_object, optional_str
 
 _ECOSYSTEM = "npm"
 _MODULES = "node_modules/"

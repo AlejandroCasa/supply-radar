@@ -7,13 +7,13 @@ from collections.abc import Awaitable, Callable
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 
-from app.engine.models import (
+from supply_radar.engine.models import (
     MAX_INPUT_BYTES,
     SupplyInputTooLargeError,
     SupplyParseError,
 )
-from app.engine.service import analyze_content, list_scenarios, scenario_detail
-from app.schemas import (
+from supply_radar.engine.service import analyze_content, list_scenarios, scenario_detail
+from supply_radar.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
     ScenarioDetailResponse,
@@ -21,7 +21,7 @@ from app.schemas import (
     SlopsquattingCheckRequest,
     SlopsquattingCheckResponse,
 )
-from app.secops.slopsquatting import check_packages
+from supply_radar.secops.slopsquatting import check_packages
 
 ANALYZE_PATH = "/api/v1/analyze"
 # JSON string escaping can inflate the raw content, so the envelope cap is

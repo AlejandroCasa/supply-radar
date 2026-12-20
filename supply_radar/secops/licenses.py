@@ -11,14 +11,14 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
 
-from app.schemas import (
+from supply_radar.schemas import (
     DependencyNode,
     LicenseBreakdown,
     LicenseCategory,
     SecurityFinding,
     Severity,
 )
-from app.secops.catalog import spdx_catalog, spdx_index
+from supply_radar.secops.catalog import spdx_catalog, spdx_index
 
 _TOKEN = re.compile(r"\(|\)|[^\s()]+")
 _MAX_TOKENS = 128

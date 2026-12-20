@@ -70,7 +70,7 @@ make check  # Full 1:1 local parity gate matching GitHub Actions CI
 
 ### Repository Layout
 ```text
-├── app/            # FastAPI service, deterministic graph engine, templates, and ES modules
+├── supply_radar/   # FastAPI service, deterministic graph engine, templates, and ES modules
 ├── tests/          # Deterministic unit, contract, and guardrail tests
 ├── scripts/        # Dual-Harness Claude Code guardrails (claude_supply_guard.py)
 ├── policy/         # OPA/Rego container hardening policies

@@ -13,16 +13,16 @@ repos:
         pass_filenames: false
       - id: mypy-strict
         name: mypy strict
-        entry: uv run mypy --strict app tests scripts
+        entry: uv run mypy --strict supply_radar tests scripts
         language: system
         pass_filenames: false
       - id: bandit-sast
         name: bandit sast
-        entry: uv run bandit -c pyproject.toml -r app/
+        entry: uv run bandit -c pyproject.toml -r supply_radar/
         language: system
         pass_filenames: false
       - id: xenon-complexity
         name: xenon complexity
-        entry: uv run xenon --max-absolute B --max-modules A --max-average A app/
+        entry: uv run xenon --max-absolute B --max-modules A --max-average A supply_radar/
         language: system
         pass_filenames: false

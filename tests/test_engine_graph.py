@@ -7,9 +7,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api import MAX_BODY_BYTES
-from app.engine.graph import analyze_graph, ancestor_counts, resolve_depths
-from app.engine.models import (
+from supply_radar.api import MAX_BODY_BYTES
+from supply_radar.engine.graph import analyze_graph, ancestor_counts, resolve_depths
+from supply_radar.engine.models import (
     MAX_INPUT_BYTES,
     MAX_WARNINGS,
     InputFormat,
@@ -18,28 +18,32 @@ from app.engine.models import (
     SupplyInputTooLargeError,
     SupplyParseError,
 )
-from app.engine.parsers import detect_format, enforce_size_limit, parse_supply_input
-from app.engine.parsers.cyclonedx import (
+from supply_radar.engine.parsers import (
+    detect_format,
+    enforce_size_limit,
+    parse_supply_input,
+)
+from supply_radar.engine.parsers.cyclonedx import (
     ecosystem_from_purl,
     is_pinned_version,
     licenses_expression,
 )
-from app.engine.parsers.dockerfile import (
+from supply_radar.engine.parsers.dockerfile import (
     expand_variables,
     logical_lines,
     parse_image_reference,
 )
-from app.engine.parsers.installers import (
+from supply_radar.engine.parsers.installers import (
     build_record,
     normalize_command,
     packages_from_command,
     split_npm_spec,
 )
-from app.engine.parsers.package_lock import package_name, resolve_module_path
-from app.engine.scenarios import SCENARIOS, get_scenario
-from app.engine.service import analyze_content, scenario_detail
-from app.main import app
-from app.schemas import AnalyzeResponse, DependencyNode
+from supply_radar.engine.parsers.package_lock import package_name, resolve_module_path
+from supply_radar.engine.scenarios import SCENARIOS, get_scenario
+from supply_radar.engine.service import analyze_content, scenario_detail
+from supply_radar.main import app
+from supply_radar.schemas import AnalyzeResponse, DependencyNode
 
 UV_LOCK = """\
 version = 1
@@ -598,7 +602,7 @@ def test_parsed_graph_node_and_warning_limits(monkeypatch: pytest.MonkeyPatch) -
     for index in range(MAX_WARNINGS + 5):
         graph.warn(f"w{index}")
     assert len(graph.warnings) == MAX_WARNINGS
-    monkeypatch.setattr("app.engine.models.MAX_NODES", 1)
+    monkeypatch.setattr("supply_radar.engine.models.MAX_NODES", 1)
     graph.add_package(PackageRecord("a", "a", None, "pypi"))
     graph.add_package(PackageRecord("a", "a", None, "pypi"))
     with pytest.raises(SupplyParseError, match="node limit"):

@@ -39,16 +39,16 @@ jobs:
           uv run ruff format --check .
 
       - name: Strict static type check (Mypy)
-        run: uv run mypy --strict app tests scripts
+        run: uv run mypy --strict supply_radar tests scripts
 
       - name: Cyclomatic complexity gate (Xenon B/A/A)
-        run: uv run xenon --max-absolute B --max-modules A --max-average A app/
+        run: uv run xenon --max-absolute B --max-modules A --max-average A supply_radar/
 
       - name: Fast SAST security scan (Bandit)
-        run: uv run bandit -c pyproject.toml -r app/
+        run: uv run bandit -c pyproject.toml -r supply_radar/
 
       - name: Semantic SAST security scan (Semgrep)
-        run: uvx semgrep scan --config p/python --config p/owasp-top-ten --error app/
+        run: uvx semgrep scan --config p/python --config p/owasp-top-ten --error supply_radar/
 
       - name: Dependency vulnerability audit (pip-audit)
         run: uv run pip-audit
@@ -57,7 +57,7 @@ jobs:
         run: uvx zizmor .github/workflows/
 
       - name: Run test suite with zero warnings and >=85% branch coverage (Pytest)
-        run: uv run pytest -v --cov=app --cov-report=term-missing --cov-fail-under=85
+        run: uv run pytest -v --cov=supply_radar --cov-report=term-missing --cov-fail-under=85
 
   security-secrets:
     name: Secrets Hygiene (Gitleaks)

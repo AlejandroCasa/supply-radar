@@ -9,13 +9,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.engine.scenarios import get_scenario
-from app.engine.service import scenario_detail
-from app.main import app
-from app.schemas import DependencyEdge, DependencyNode, VulnerabilityFinding
-from app.secops import reachability as reachability_module
-from app.secops.catalog import CatalogError
-from app.secops.osv import (
+from supply_radar.engine.scenarios import get_scenario
+from supply_radar.engine.service import scenario_detail
+from supply_radar.main import app
+from supply_radar.schemas import DependencyEdge, DependencyNode, VulnerabilityFinding
+from supply_radar.secops import reachability as reachability_module
+from supply_radar.secops.catalog import CatalogError
+from supply_radar.secops.osv import (
     AdvisoryMatch,
     OsvAdvisory,
     advisory_database,
@@ -32,8 +32,8 @@ from app.secops.osv import (
     safest_fix,
     sort_vulnerabilities,
 )
-from app.secops.reachability import ReachabilityGraph
-from app.secops.versions import parse_version, pep440_key, semver_key
+from supply_radar.secops.reachability import ReachabilityGraph
+from supply_radar.secops.versions import parse_version, pep440_key, semver_key
 
 client = TestClient(app)
 NPM_SCENARIO = "npm-transitive-pollution"

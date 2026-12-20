@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.engine.models import InputFormat
+from supply_radar.engine.models import InputFormat
 
 
 class HealthResponse(BaseModel):

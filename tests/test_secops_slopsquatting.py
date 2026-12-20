@@ -9,12 +9,12 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from app.engine.service import analyze_content, scenario_detail
-from app.main import app
-from app.schemas import AnalyzeResponse, DependencyNode, SecurityFinding
-from app.secops import catalog as catalog_module
-from app.secops.audit import audit_nodes, sort_findings
-from app.secops.catalog import (
+from supply_radar.engine.service import analyze_content, scenario_detail
+from supply_radar.main import app
+from supply_radar.schemas import AnalyzeResponse, DependencyNode, SecurityFinding
+from supply_radar.secops import catalog as catalog_module
+from supply_radar.secops.audit import audit_nodes, sort_findings
+from supply_radar.secops.catalog import (
     CATALOG_DIR,
     SPDX_LICENSES_FILE,
     TRUSTED_PACKAGES_FILE,
@@ -25,7 +25,7 @@ from app.secops.catalog import (
     spdx_catalog,
     trusted_catalog,
 )
-from app.secops.licenses import (
+from supply_radar.secops.licenses import (
     audit_licenses,
     classify_identifier,
     classify_license,
@@ -33,7 +33,7 @@ from app.secops.licenses import (
     most_permissive,
     strictest,
 )
-from app.secops.slopsquatting import (
+from supply_radar.secops.slopsquatting import (
     assess_name,
     check_packages,
     closest_trusted,

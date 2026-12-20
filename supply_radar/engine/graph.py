@@ -6,8 +6,8 @@ from collections import Counter, deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.engine.models import ParsedGraph
-from app.schemas import (
+from supply_radar.engine.models import ParsedGraph
+from supply_radar.schemas import (
     AnalyzeResponse,
     CriticalHub,
     DependencyEdge,

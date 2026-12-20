@@ -10,7 +10,7 @@ import re
 import shlex
 from dataclasses import dataclass
 
-from app.engine.models import PackageRecord
+from supply_radar.engine.models import PackageRecord
 
 _SEGMENT_SPLIT = re.compile(r"&&|\|\||;|\|")
 _PYTHON = re.compile(r"^python(\d+(\.\d+)?)?$")
