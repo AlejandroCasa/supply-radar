@@ -17,6 +17,8 @@ from supply_radar.engine.models import (
     SupplyParseError,
 )
 from supply_radar.engine.service import analyze_content, list_scenarios, scenario_detail
+from supply_radar.mcp_http import MCP_PATH
+from supply_radar.mcp_server import MAX_MESSAGE_BYTES
 from supply_radar.persistence.store import SnapshotStore
 from supply_radar.schemas import (
     AnalyzeRequest,
@@ -45,6 +47,7 @@ BODY_LIMITS: dict[str, int] = {
     ANALYZE_PATH: MAX_BODY_BYTES,
     SNAPSHOTS_PATH: MAX_BODY_BYTES,
     DIFF_PATH: MAX_DIFF_BODY_BYTES,
+    MCP_PATH: MAX_MESSAGE_BYTES,
 }
 _ANALYZE_ERRORS: dict[int | str, dict[str, str]] = {
     400: {"description": "Malformed input"},
@@ -204,7 +207,7 @@ def _declared_length(request: Request) -> int | None:
 async def body_size_guard(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    """Reject oversized analyze/snapshot/diff bodies before they are read."""
+    """Reject oversized analyze/snapshot/diff/MCP bodies before they are read."""
     limit = BODY_LIMITS.get(request.url.path)
     declared = _declared_length(request)
     if limit is not None and (declared or 0) > limit:

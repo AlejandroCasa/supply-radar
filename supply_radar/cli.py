@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from supply_radar import __version__
+from supply_radar import __version__, mcp_stdio
 from supply_radar.engine.diff import diff_analyses
 from supply_radar.engine.models import MAX_INPUT_BYTES, InputFormat, SupplyParseError
 from supply_radar.engine.service import analyze_content
@@ -116,7 +116,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
     _add_check_parser(subparsers)
+    _add_mcp_parser(subparsers)
     return parser
+
+
+def _add_mcp_parser(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    mcp = subparsers.add_parser(
+        "mcp",
+        help="Serve the read-only MCP server over stdio.",
+        description="Serve the read-only MCP server over stdio (JSON-RPC 2.0).",
+    )
+    mcp.add_argument(
+        "--db-path",
+        help="SQLite snapshot DB for read-only lookups (default: SUPPLY_DB_PATH).",
+    )
+
+
+def command_mcp(args: argparse.Namespace) -> int:
+    """Run ``supply-radar mcp`` (newline-delimited JSON-RPC over stdio)."""
+    return mcp_stdio.serve(args.db_path)
 
 
 # --------------------------------------------------------------------------- #
@@ -303,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_OK
     if args.command == "check":
         return command_check(args)
+    if args.command == "mcp":
+        return command_mcp(args)
     parser.print_help()
     return EXIT_OK
 

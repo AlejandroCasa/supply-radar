@@ -11,6 +11,7 @@ from supply_radar import __version__
 from supply_radar.api import body_size_guard
 from supply_radar.api import router as api_router
 from supply_radar.config import get_settings
+from supply_radar.mcp_http import router as mcp_router
 from supply_radar.schemas import HealthResponse, ServiceMetaResponse
 
 _APP_DIR = Path(__file__).resolve().parent
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     )
     application.middleware("http")(body_size_guard)
     application.include_router(api_router)
+    application.include_router(mcp_router)
     application.mount(
         "/static",
         StaticFiles(directory=str(_APP_DIR / "static")),

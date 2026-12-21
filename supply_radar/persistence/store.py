@@ -173,6 +173,30 @@ class SnapshotStore:
         return tuple(_record(row) for row in rows)
 
 
+class SnapshotDatabaseMissingError(FileNotFoundError):
+    """Raised when a read-only lookup targets a database file that does not exist."""
+
+
+def read_only_snapshot(
+    db_path: str | Path, snapshot_id: str
+) -> SnapshotDetailResponse | None:
+    """Look up a snapshot through a ``mode=ro`` connection that never writes.
+
+    Unlike :class:`SnapshotStore`, this neither creates the database file nor
+    runs schema DDL, so it is safe for read-only surfaces such as MCP tools.
+    The main database file is never modified; SQLite may still create the
+    ``-wal``/``-shm`` coordination files that WAL-mode readers require.
+    """
+    path = Path(db_path).resolve()
+    if not path.is_file():
+        raise SnapshotDatabaseMissingError(f"Snapshot database not found: {path}")
+    uri = f"{path.as_uri()}?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(_BY_ID, (snapshot_id,)).fetchone()
+    return None if row is None else _detail(row)
+
+
 def _row_values(
     snapshot_id: str,
     digest: str,
