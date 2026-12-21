@@ -1,11 +1,106 @@
-"""Zero-server CLI entrypoint for SupplyRadar."""
+"""Zero-server CLI entrypoint for SupplyRadar.
+
+``supply-radar check <target>`` analyzes a lockfile/SBOM/Dockerfile fully
+offline, evaluates opt-in CI gates, and emits text/JSON/SARIF/Markdown output.
+
+Exit codes: ``0`` analysis succeeded and every gate passed; ``1`` one or more
+gates failed (``--sarif-out``/``--brief-out`` are still written first); ``2``
+invalid usage, unreadable input, or a parse/size error.
+"""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 
 from supply_radar import __version__
+from supply_radar.engine.diff import diff_analyses
+from supply_radar.engine.models import MAX_INPUT_BYTES, InputFormat, SupplyParseError
+from supply_radar.engine.service import analyze_content
+from supply_radar.exporters.brief import render_pr_brief
+from supply_radar.exporters.sarif import to_sarif_json
+from supply_radar.schemas import AnalyzeResponse, GateReport, SupplyDiffResponse
+from supply_radar.secops.gates import GateConfig, evaluate_gates, parse_deny_licenses
+
+EXIT_OK = 0
+EXIT_GATE_FAILED = 1
+EXIT_USAGE = 2
+FORMAT_CHOICES: tuple[str, ...] = ("auto", *(fmt.value for fmt in InputFormat))
+OUTPUT_CHOICES: tuple[str, ...] = ("text", "json", "sarif", "brief")
+
+
+class CheckInputError(Exception):
+    """Raised when a check input cannot be read or analyzed (exit code 2)."""
+
+
+@dataclass(frozen=True, slots=True)
+class CheckResult:
+    """Everything produced by one ``supply-radar check`` run."""
+
+    analysis: AnalyzeResponse
+    gate_report: GateReport
+    artifact_uri: str
+    diff: SupplyDiffResponse | None
+
+
+# --------------------------------------------------------------------------- #
+# Argument parsing
+# --------------------------------------------------------------------------- #
+
+
+def risk_score(value: str) -> int:
+    """argparse type for ``--max-risk-score`` (an integer in ``0..100``)."""
+    try:
+        score = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid integer: '{value}'") from None
+    if not 0 <= score <= 100:
+        raise argparse.ArgumentTypeError(f"must be between 0 and 100, got {score}")
+    return score
+
+
+def _add_check_parser(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    check = subparsers.add_parser(
+        "check",
+        help="Analyze a lockfile/SBOM offline and enforce CI gates.",
+        description="Analyze a lockfile/SBOM offline and enforce CI gates.",
+    )
+    check.add_argument(
+        "target",
+        type=Path,
+        help="Path to uv.lock, package-lock.json, Dockerfile, or CycloneDX JSON.",
+    )
+    check.add_argument("--format", choices=FORMAT_CHOICES, default="auto")
+    check.add_argument(
+        "--base", type=Path, help="Base lockfile/SBOM to diff the target against."
+    )
+    check.add_argument(
+        "--max-risk-score",
+        type=risk_score,
+        metavar="0..100",
+        help="Fail when the blast-radius score exceeds this value.",
+    )
+    check.add_argument(
+        "--fail-on-slopsquat",
+        action="store_true",
+        help="Fail on any AI slopsquatting or typosquatting finding.",
+    )
+    check.add_argument(
+        "--deny-licenses",
+        action="append",
+        default=[],
+        metavar="LIST",
+        help="Comma-separated/repeatable SPDX terms or license categories to deny.",
+    )
+    check.add_argument("--sarif-out", type=Path, help="Write SARIF 2.1.0 JSON here.")
+    check.add_argument("--brief-out", type=Path, help="Write the Markdown brief here.")
+    check.add_argument("--output", choices=OUTPUT_CHOICES, default="text")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -19,7 +114,184 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print the SupplyRadar version and exit.",
     )
+    subparsers = parser.add_subparsers(dest="command", metavar="<command>")
+    _add_check_parser(subparsers)
     return parser
+
+
+# --------------------------------------------------------------------------- #
+# Analysis
+# --------------------------------------------------------------------------- #
+
+
+def _input_format(value: str) -> InputFormat | None:
+    return None if value == "auto" else InputFormat(value)
+
+
+def _read_input(path: Path) -> str:
+    try:
+        if not path.is_file():
+            raise CheckInputError(f"input file not found: {path}")
+        size = path.stat().st_size
+        if size > MAX_INPUT_BYTES:
+            raise CheckInputError(
+                f"{path}: input of {size} bytes exceeds the "
+                f"{MAX_INPUT_BYTES}-byte limit"
+            )
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise CheckInputError(f"cannot read {path}: {exc}") from exc
+
+
+def load_analysis(path: Path, input_format: InputFormat | None) -> AnalyzeResponse:
+    """Read and analyze ``path`` offline; failures raise :class:`CheckInputError`."""
+    content = _read_input(path)
+    try:
+        return analyze_content(content, input_format, path.name)
+    except SupplyParseError as exc:
+        raise CheckInputError(f"{path}: {exc}") from exc
+
+
+def artifact_uri(path: Path) -> str:
+    """Return a POSIX path relative to the working directory when possible."""
+    try:
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def gate_config(args: argparse.Namespace) -> GateConfig:
+    """Translate parsed ``check`` arguments into a :class:`GateConfig`."""
+    return GateConfig(
+        max_risk_score=args.max_risk_score,
+        fail_on_slopsquat=args.fail_on_slopsquat,
+        deny_licenses=parse_deny_licenses(args.deny_licenses),
+    )
+
+
+def run_check(args: argparse.Namespace) -> CheckResult:
+    """Analyze the target (and optional base) and evaluate the configured gates."""
+    input_format = _input_format(args.format)
+    analysis = load_analysis(args.target, input_format)
+    diff = None
+    if args.base is not None:
+        diff = diff_analyses(load_analysis(args.base, input_format), analysis)
+    return CheckResult(
+        analysis=analysis,
+        gate_report=evaluate_gates(analysis, gate_config(args)),
+        artifact_uri=artifact_uri(args.target),
+        diff=diff,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Output
+# --------------------------------------------------------------------------- #
+
+
+def render_sarif(result: CheckResult) -> str:
+    """Render a check result as SARIF 2.1.0 JSON."""
+    return to_sarif_json(result.analysis, result.artifact_uri, result.diff)
+
+
+def render_brief(result: CheckResult) -> str:
+    """Render a check result as the Markdown + SVG PR brief."""
+    return render_pr_brief(
+        result.analysis, result.gate_report, result.artifact_uri, result.diff
+    )
+
+
+def render_json(result: CheckResult) -> str:
+    """Render a check result as a single stable JSON document."""
+    diff = None if result.diff is None else result.diff.model_dump(mode="json")
+    document = {
+        "tool": {"name": "SupplyRadar", "version": __version__},
+        "artifact_uri": result.artifact_uri,
+        "gates": result.gate_report.model_dump(mode="json"),
+        "analysis": result.analysis.model_dump(mode="json"),
+        "diff": diff,
+    }
+    return json.dumps(document, indent=2) + "\n"
+
+
+def _diff_line(diff: SupplyDiffResponse) -> str:
+    delta = diff.blast_radius_delta
+    return (
+        f"PR diff vs base: {delta.verdict} (score {delta.score_delta:+d}, "
+        f"+{len(diff.added_packages)}/-{len(diff.removed_packages)} packages, "
+        f"{len(diff.introduced_vulnerabilities)} new CVEs, "
+        f"{len(diff.introduced_findings)} new findings)"
+    )
+
+
+def _gate_lines(report: GateReport) -> list[str]:
+    if not report.checks:
+        return ["Gates: none configured"]
+    lines: list[str] = []
+    for check in report.checks:
+        status = "PASS" if check.passed else "FAIL"
+        lines.append(
+            f"Gate {check.name}: {status} "
+            f"(observed {check.observed}; threshold {check.threshold})"
+        )
+        lines.extend(f"  - {violation}" for violation in check.violations)
+    return lines
+
+
+def render_text(result: CheckResult) -> str:
+    """Render a concise human-readable check summary."""
+    analysis = result.analysis
+    summary = analysis.summary
+    lines = [
+        f"SupplyRadar {__version__} check: {result.artifact_uri} "
+        f"({analysis.input_format.value})",
+        f"Blast radius score: {summary.blast_radius_score}/100",
+        f"Nodes: {summary.total_nodes} total, {summary.direct_count} direct, "
+        f"{summary.transitive_count} transitive, {summary.unpinned_count} unpinned",
+        f"Vulnerabilities: {len(analysis.vulnerabilities)}  "
+        f"Findings: {len(analysis.findings)}",
+    ]
+    if result.diff is not None:
+        lines.append(_diff_line(result.diff))
+    lines.extend(_gate_lines(result.gate_report))
+    lines.append(f"Verdict: {result.gate_report.verdict.upper()}")
+    return "\n".join(lines) + "\n"
+
+
+RENDERERS: dict[str, Callable[[CheckResult], str]] = {
+    "text": render_text,
+    "json": render_json,
+    "sarif": render_sarif,
+    "brief": render_brief,
+}
+
+
+def write_artifact(path: Path, content: str) -> None:
+    """Write ``content`` to ``path`` with LF newlines, creating parent dirs."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8", newline="\n")
+    except OSError as exc:
+        raise CheckInputError(f"cannot write {path}: {exc}") from exc
+
+
+def _write_artifacts(args: argparse.Namespace, result: CheckResult) -> None:
+    if args.sarif_out is not None:
+        write_artifact(args.sarif_out, render_sarif(result))
+    if args.brief_out is not None:
+        write_artifact(args.brief_out, render_brief(result))
+
+
+def command_check(args: argparse.Namespace) -> int:
+    """Run ``supply-radar check`` and return its deterministic exit code."""
+    try:
+        result = run_check(args)
+        _write_artifacts(args, result)
+    except CheckInputError as exc:
+        sys.stderr.write(f"supply-radar check: error: {exc}\n")
+        return EXIT_USAGE
+    sys.stdout.write(RENDERERS[args.output](result))
+    return EXIT_OK if result.gate_report.passed else EXIT_GATE_FAILED
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,9 +300,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.version:
         sys.stdout.write(f"supply-radar {__version__}\n")
-        return 0
+        return EXIT_OK
+    if args.command == "check":
+        return command_check(args)
     parser.print_help()
-    return 0
+    return EXIT_OK
 
 
 if __name__ == "__main__":  # pragma: no cover

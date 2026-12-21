@@ -427,3 +427,34 @@ class SupplyDiffResponse(BaseModel):
     resolved_findings: tuple[SecurityFinding, ...]
     license_drift: LicenseDrift
     blast_radius_delta: BlastRadiusDelta
+
+
+# --------------------------------------------------------------------------- #
+# CI gate contracts
+# --------------------------------------------------------------------------- #
+
+
+GateName = Literal["max_risk_score", "fail_on_slopsquat", "deny_licenses"]
+GateVerdict = Literal["pass", "fail"]
+
+
+class GateCheck(BaseModel):
+    """Outcome of one configured CI gate."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: GateName
+    passed: bool
+    threshold: str = Field(description="Human-readable configured limit.")
+    observed: str = Field(description="Human-readable observed value.")
+    violations: tuple[str, ...] = ()
+
+
+class GateReport(BaseModel):
+    """Aggregate outcome of every configured CI gate."""
+
+    model_config = ConfigDict(frozen=True)
+
+    verdict: GateVerdict
+    passed: bool
+    checks: tuple[GateCheck, ...]
