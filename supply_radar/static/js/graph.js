@@ -297,20 +297,29 @@ function describeNode(node, info) {
   return `${node.name}${version}, depth ${node.depth}${flags.length ? `, ${flags.join(", ")}` : ""}`;
 }
 
-function buildNode(node, info, pos, layout) {
+const MARK_LABELS = Object.freeze({
+  added: "added in head",
+  changed: "version changed in head",
+  remediated: "what-if remediated",
+});
+
+function buildNode(node, info, pos, layout, mark) {
   const radius = nodeRadius(node, info);
+  const markLabel = MARK_LABELS[mark];
   const group = svgEl("g", {
     class: "node",
     "data-id": node.id,
     "data-tone": info.tone,
     "data-slop": info.slop ? "true" : null,
+    "data-mark": markLabel ? mark : null,
     transform: `translate(${fmt(pos.x)} ${fmt(pos.y)})`,
     tabindex: "0",
     role: "button",
-    "aria-label": describeNode(node, info),
+    "aria-label": `${describeNode(node, info)}${markLabel ? `, ${markLabel}` : ""}`,
   });
   group.append(svgEl("title", {}, `${node.name}${node.version ? `@${node.version}` : ""}`));
   group.append(svgEl("circle", { class: "node-focus", r: radius + 7 }));
+  group.append(svgEl("circle", { class: "node-mark", r: radius + 4.5 }));
   if (info.drift && !info.root) {
     group.append(svgEl("circle", { class: "node-halo", r: radius + 3.5 }));
   }
@@ -362,6 +371,7 @@ export function createGraphView(svg, { onSelect = () => {} } = {}) {
     nodeEls: new Map(),
     edgeEls: [],
     focus: null,
+    marks: new Map(),
     view: { x: 0, y: 0, w: VIEW_WIDTH, h: VIEW_HEIGHT },
     drag: null,
     suppressClick: false,
@@ -375,7 +385,9 @@ export function createGraphView(svg, { onSelect = () => {} } = {}) {
     svg.setAttribute("viewBox", `${fmt(x)} ${fmt(y)} ${fmt(w)} ${fmt(h)}`);
   }
 
-  function render(analysis, risk, layoutKind) {
+  /** marks: Map<nodeId, "added" | "changed" | "remediated">; persists across renders. */
+  function render(analysis, risk, layoutKind, marks = null) {
+    if (marks) state.marks = marks;
     const nodes = analysis.nodes || [];
     state.adjacency = buildAdjacency(analysis.edges);
     state.nodeEls = new Map();
@@ -400,7 +412,7 @@ export function createGraphView(svg, { onSelect = () => {} } = {}) {
     }
     const nodeGroup = svgEl("g", { class: "nodes" });
     for (const node of nodes) {
-      const element = buildNode(node, risk.get(node.id), layout.positions.get(node.id), layout);
+      const element = buildNode(node, risk.get(node.id), layout.positions.get(node.id), layout, state.marks.get(node.id));
       nodeGroup.append(element);
       state.nodeEls.set(node.id, element);
     }
@@ -551,6 +563,9 @@ export function createGraphView(svg, { onSelect = () => {} } = {}) {
 
   return {
     render,
+    setMarks(marks) {
+      state.marks = marks || new Map();
+    },
     highlight,
     clearHighlight,
     resetView,

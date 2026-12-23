@@ -1044,6 +1044,422 @@ input[type="file"] {
   background: var(--high);
 }
 
+/* ---------------------------------------------------------------- Deltas */
+
+:root {
+  --added: #34d399;
+  --changed: #fbbf24;
+  --remediated: #2dd4bf;
+}
+
+.kpi-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+}
+
+.kpi-delta {
+  margin-left: 0.4rem;
+  padding: 0 0.3rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.kpi-figure .kpi-delta {
+  margin-left: 0;
+}
+
+.kpi-delta[data-delta-tone="better"] {
+  color: var(--permissive);
+}
+
+.kpi-delta[data-delta-tone="worse"] {
+  color: var(--critical);
+}
+
+.chip[data-tone="better"],
+.chip[data-tone="added"] {
+  color: var(--added);
+}
+
+.chip[data-tone="changed"] {
+  color: var(--changed);
+}
+
+.chip[data-tone="removed"] {
+  color: var(--faint);
+}
+
+/* ---------------------------------------------------------------- PR diff panel */
+
+.diff-panel {
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.diff-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.diff-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 220px;
+  gap: var(--gap);
+}
+
+.diff-side,
+.diff-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.diff-side .btn {
+  align-self: flex-start;
+}
+
+.diff-results {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.diff-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+  margin-bottom: 0.9rem;
+}
+
+.diff-headline .chip {
+  font-size: 0.74rem;
+  padding: 0.2rem 0.55rem;
+}
+
+.diff-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  margin: 0;
+}
+
+.diff-stats div {
+  padding-left: 0.6rem;
+  border-left: 1px solid var(--border-strong);
+}
+
+.diff-stats dt {
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.diff-stats dd {
+  margin: 0.1rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1.25rem;
+}
+
+.diff-col .eyebrow {
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.diff-list {
+  max-height: 12rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.diff-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.15rem 0.5rem;
+  align-items: center;
+  padding: 0.4rem 0 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  border-left: 2px solid transparent;
+}
+
+.diff-item[data-diff-mark="added"] {
+  border-left-color: var(--added);
+  background: rgba(52, 211, 153, 0.05);
+}
+
+.diff-item[data-diff-mark="introduced"] {
+  border-left-color: var(--critical);
+  background: rgba(239, 68, 68, 0.05);
+}
+
+.diff-item[data-diff-mark="changed"] {
+  border-left-color: var(--changed);
+}
+
+.diff-item[data-diff-mark="license"] {
+  border-left-color: var(--license);
+}
+
+.diff-item[data-diff-mark="removed"],
+.diff-item[data-diff-mark="resolved"] {
+  border-left-color: var(--border-strong);
+}
+
+.diff-item[data-diff-mark="removed"] .diff-pkg {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--faint);
+}
+
+.diff-pkg {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  word-break: break-all;
+}
+
+.diff-text {
+  grid-column: 1 / -1;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.diff-empty,
+.whatif-empty {
+  padding: 0.6rem 0;
+  font-size: 0.76rem;
+  color: var(--faint);
+}
+
+/* ---------------------------------------------------------------- Graph marks */
+
+.node-mark {
+  fill: none;
+  stroke-width: 1.5;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.node[data-mark] .node-mark {
+  opacity: 1;
+}
+
+.node[data-mark="added"] .node-mark {
+  stroke: var(--added);
+}
+
+.node[data-mark="changed"] .node-mark {
+  stroke: var(--changed);
+  stroke-dasharray: 3 2;
+}
+
+.node[data-mark="remediated"] .node-mark {
+  stroke: var(--remediated);
+  stroke-dasharray: 1 2.5;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.lg-added {
+  fill: none;
+  stroke: var(--added);
+  stroke-width: 1.4;
+}
+
+.lg-remediated {
+  fill: none;
+  stroke: var(--remediated);
+  stroke-width: 1.6;
+  stroke-dasharray: 1 2;
+  stroke-linecap: round;
+}
+
+/* ---------------------------------------------------------------- What-If */
+
+.whatif {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding: 0.85rem 1rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.whatif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.whatif-head .panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.whatif-caption {
+  margin: 0;
+}
+
+.whatif-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.whatif-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.whatif-summary div:nth-child(odd) {
+  padding-right: 0.75rem;
+}
+
+.whatif-summary dt {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.whatif-summary dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.whatif-list {
+  max-height: 17rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.whatif-list[aria-busy="true"] {
+  opacity: 0.7;
+}
+
+.whatif-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.whatif-toggle {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.45rem 0;
+  cursor: pointer;
+}
+
+.whatif-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--bg);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.whatif-toggle input:checked + .switch {
+  border-color: var(--remediated);
+  background: rgba(45, 212, 191, 0.14);
+}
+
+.whatif-toggle input:checked + .switch::after {
+  background: var(--remediated);
+  transform: translateX(12px);
+}
+
+.whatif-toggle input:focus-visible + .switch {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.whatif-text {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.15rem 0.45rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.whatif-pkg {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.whatif-change {
+  grid-column: 1 / -1;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.whatif-toggle input:checked ~ .whatif-text .whatif-change {
+  color: var(--remediated);
+}
+
+.whatif-locate {
+  padding: 0.3rem;
+  border-color: transparent;
+}
+
 /* ---------------------------------------------------------------- Responsive */
 
 @media (max-width: 1180px) {
@@ -1063,9 +1479,15 @@ input[type="file"] {
   .ledger-row .ledger-fix {
     grid-column: 2 / -1;
   }
+
+  .diff-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 720px) {
+  .diff-form,
+  .diff-grid,
   .analyze-form {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -434,6 +434,86 @@ class SupplyDiffResponse(BaseModel):
 
 
 # --------------------------------------------------------------------------- #
+# What-If remediation simulation contracts
+# --------------------------------------------------------------------------- #
+
+
+WhatIfAction = Literal["pin_fixed_version", "relicense_permissive", "pin_digest"]
+
+
+class RemediationToggle(BaseModel):
+    """One remediation the user toggled on in the cockpit."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    action: WhatIfAction
+    node_id: str = Field(min_length=1, max_length=512)
+
+
+class WhatIfRequest(BaseModel):
+    """Payload for ``POST /api/v1/whatif``: one input source plus toggles."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base: AnalyzeRequest | None = Field(
+        default=None, description="Inline input; mutually exclusive with scenario."
+    )
+    scenario_id: str | None = Field(default=None, max_length=64)
+    remediations: list[RemediationToggle] = Field(default_factory=list, max_length=500)
+
+
+class RemediationOption(BaseModel):
+    """A deterministic remediation the engine can simulate for one node."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(description="Stable identifier: '<action>:<node_id>'.")
+    action: WhatIfAction
+    node_id: str
+    package: str
+    ecosystem: str
+    title: str
+    before: str = Field(description="Current version, license, or reference.")
+    after: str = Field(description="Simulated version, license, or reference.")
+    clears: tuple[str, ...] = Field(
+        description="Advisory or finding ids this remediation targets."
+    )
+
+
+class WhatIfMetrics(BaseModel):
+    """Cockpit telemetry for one analysis (or a signed delta between two)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    blast_radius_score: int
+    reachable_cves: int
+    total_cves: int
+    unpinned_count: int
+    copyleft_count: int
+    mutable_refs: int
+    license_risks: int
+    slopsquat_alerts: int
+    findings: int
+
+
+class WhatIfResponse(BaseModel):
+    """Baseline vs simulated telemetry after applying the toggled remediations."""
+
+    model_config = ConfigDict(frozen=True)
+
+    options: tuple[RemediationOption, ...]
+    applied: tuple[RemediationOption, ...]
+    skipped: tuple[str, ...] = Field(
+        description="Toggles that do not match any available remediation."
+    )
+    remediated_node_ids: tuple[str, ...]
+    baseline: WhatIfMetrics
+    simulated: WhatIfMetrics
+    delta: WhatIfMetrics = Field(description="Signed 'simulated - baseline' values.")
+    analysis: AnalyzeResponse = Field(description="Fully re-audited simulated graph.")
+
+
+# --------------------------------------------------------------------------- #
 # CI gate contracts
 # --------------------------------------------------------------------------- #
 

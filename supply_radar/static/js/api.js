@@ -4,6 +4,8 @@ export const ENDPOINTS = Object.freeze({
   meta: "/api/v1/meta",
   scenarios: "/api/v1/scenarios",
   analyze: "/api/v1/analyze",
+  diff: "/api/v1/diff",
+  whatif: "/api/v1/whatif",
 });
 
 /** Error raised for non-2xx API responses or network failures. */
@@ -70,16 +72,40 @@ export function getScenario(scenarioId) {
   return requestJson(`${ENDPOINTS.scenarios}/${encodeURIComponent(scenarioId)}`);
 }
 
-/** POST /api/v1/analyze */
-export function analyzeInput({ content, inputFormat = null, filename = null }) {
-  const body = {
+/** Build an AnalyzeRequest body ({content, input_format, filename}). */
+export function analyzeBody({ content, inputFormat = null, filename = null }) {
+  return {
     content,
     input_format: inputFormat || null,
     filename: filename ? String(filename).slice(0, 255) : null,
   };
-  return requestJson(ENDPOINTS.analyze, {
+}
+
+function postJson(url, body) {
+  return requestJson(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+/** POST /api/v1/analyze */
+export function analyzeInput(input) {
+  return postJson(ENDPOINTS.analyze, analyzeBody(input));
+}
+
+/** POST /api/v1/diff with inline base and head inputs. */
+export function diffInputs({ base, head }) {
+  return postJson(ENDPOINTS.diff, { base: analyzeBody(base), head: analyzeBody(head) });
+}
+
+/**
+ * POST /api/v1/whatif. source is { scenarioId } or { input: {content, inputFormat, filename} };
+ * remediations is a list of { action, node_id } toggles.
+ */
+export function simulateWhatIf({ source, remediations = [] }) {
+  const body = source.scenarioId
+    ? { scenario_id: source.scenarioId, remediations }
+    : { base: analyzeBody(source.input), remediations };
+  return postJson(ENDPOINTS.whatif, body);
 }

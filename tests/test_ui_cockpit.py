@@ -35,7 +35,15 @@ _UNSAFE_SINKS = re.compile(
 _EXTERNAL_URL = re.compile(r"""(?:https?:)?//[a-z0-9.-]+\.[a-z]{2,}""", re.I)
 # XML namespace identifiers are never fetched, so they are not external origins.
 _XML_NAMESPACE = re.compile(r"http://www\.w3\.org/(?:2000/svg|1999/xlink)")
-_REQUIRED_MODULES = ("api.js", "graph.js", "inspector.js", "exporter.js", "main.js")
+_REQUIRED_MODULES = (
+    "api.js",
+    "graph.js",
+    "inspector.js",
+    "exporter.js",
+    "main.js",
+    "diff.js",
+    "whatif.js",
+)
 
 _ASSETS = sorted(
     p.relative_to(_STATIC_DIR).as_posix()
@@ -135,7 +143,15 @@ def test_index_exposes_graph_and_export_controls(page: _TagCollector) -> None:
     legend_keys = {
         attrs["data-legend"] for _, attrs in page.tags if "data-legend" in attrs
     }
-    assert legend_keys == {"critical", "high", "slop", "drift", "safe"}
+    assert legend_keys == {
+        "critical",
+        "high",
+        "slop",
+        "drift",
+        "safe",
+        "added",
+        "remediated",
+    }
 
 
 def test_index_exposes_tabbed_risk_ledger(page: _TagCollector) -> None:
@@ -205,7 +221,13 @@ def test_module_imports_resolve_locally(asset: str) -> None:
 
 def test_api_module_targets_versioned_endpoints() -> None:
     source = (_STATIC_DIR / "js" / "api.js").read_text(encoding="utf-8")
-    for endpoint in ("/api/v1/meta", "/api/v1/scenarios", "/api/v1/analyze"):
+    for endpoint in (
+        "/api/v1/meta",
+        "/api/v1/scenarios",
+        "/api/v1/analyze",
+        "/api/v1/diff",
+        "/api/v1/whatif",
+    ):
         assert endpoint in source
 
 

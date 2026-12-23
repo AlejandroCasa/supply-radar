@@ -1,7 +1,9 @@
 // Cockpit bootstrap: loads scenarios, wires controls, and coordinates the graph,
-// inspector, ledger, and exporters around a single analysis state.
+// inspector, ledger, PR diff view, What-If simulator, and exporters around a
+// single analysis state.
 
-import { analyzeInput, getMeta, getScenario, getScenarios } from "./api.js";
+import { analyzeInput, diffInputs, getMeta, getScenario, getScenarios, simulateWhatIf } from "./api.js";
+import { clearDiff, diffMarks, renderDiff, scoreLine } from "./diff.js";
 import { exportPng, exportSvg } from "./exporter.js";
 import { buildRiskIndex, createGraphView, shortestPath } from "./graph.js";
 import {
@@ -13,6 +15,7 @@ import {
   renderKpis,
   renderLedger,
 } from "./inspector.js";
+import { createWhatIfPanel } from "./whatif.js";
 
 const DEFAULT_SCENARIO = "ai-slopsquatting-python";
 const PREVIEW_LIMIT = 20000;
@@ -20,7 +23,18 @@ const PREVIEW_LIMIT = 20000;
 const byId = (id) => document.getElementById(id);
 
 const state = {
+  // Analysis currently drawn (baseline, or the What-If projection of it).
   analysis: null,
+  // Analysis as loaded, before any What-If remediation.
+  baseline: null,
+  // What-If source: { scenarioId } or { input: {content, inputFormat, filename} }.
+  source: null,
+  preview: { text: "", caption: "" },
+  previewComplete: false,
+  // Active PR diff: { base: AnalyzeResponse, marks: Map } or null.
+  diff: null,
+  remediated: [],
+  whatifSeq: 0,
   risk: new Map(),
   nodesById: new Map(),
   label: "",
@@ -32,6 +46,11 @@ const state = {
 
 const graph = createGraphView(byId("graph-svg"), {
   onSelect: (nodeId) => selectNode(nodeId),
+});
+
+const whatif = createWhatIfPanel({
+  onChange: () => refreshWhatIf(),
+  onLocate: (nodeId) => selectNode(nodeId),
 });
 
 function setStatus(message, tone = "ok") {
@@ -71,33 +90,104 @@ function selectNode(nodeId, trail = null) {
   markLedgerSelection(nodeId);
 }
 
-// ---------------------------------------------------------------- Analysis
+// ---------------------------------------------------------------- Rendering
 
-function applyAnalysis(analysis, { label, preview }) {
+function graphMarks() {
+  const marks = new Map(state.diff ? state.diff.marks : []);
+  for (const id of state.remediated) marks.set(id, "remediated");
+  return marks;
+}
+
+function kpiBaseline() {
+  if (state.remediated.length > 0) {
+    return { baseline: state.baseline, baselineLabel: "pre-remediation baseline" };
+  }
+  if (state.diff) {
+    return { baseline: state.diff.base, baselineLabel: "PR base" };
+  }
+  return {};
+}
+
+/** Draw ``analysis`` everywhere while keeping zoom, layout, and selection. */
+function display(analysis) {
   state.analysis = analysis;
   state.risk = buildRiskIndex(analysis);
   state.nodesById = new Map(analysis.nodes.map((node) => [node.id, node]));
+  graph.render(analysis, state.risk, state.layout, graphMarks());
+  renderKpis(analysis, kpiBaseline());
+  renderLedger(analysis, state.preview, { onSelectNode: (id, trail) => selectNode(id, trail) });
+  selectNode(state.selected);
+  byId("export-svg").disabled = false;
+  byId("export-png").disabled = false;
+}
+
+/** Load a fresh baseline analysis (scenario, custom input, or PR head). */
+function applyAnalysis(analysis, { label, preview, source, previewComplete = false, diff = null }) {
+  state.baseline = analysis;
+  state.source = source;
+  state.preview = preview;
+  state.previewComplete = previewComplete;
+  state.diff = diff;
+  state.remediated = [];
+  state.whatifSeq += 1;
   state.label = label;
   state.slug = slugify(label);
   state.selected = null;
+  whatif.clear();
+  if (!diff) {
+    clearDiff();
+    byId("diff-clear").disabled = true;
+  }
   graph.clearHighlight();
   graph.resetView();
-  graph.render(analysis, state.risk, state.layout);
-  renderKpis(analysis);
-  renderLedger(analysis, preview, { onSelectNode: (id, trail) => selectNode(id, trail) });
-  renderInspector(null);
+  display(analysis);
   const { summary } = analysis;
   byId("graph-caption").textContent =
     `${label} | ${analysis.input_format} | ${summary.total_nodes} nodes | ${summary.total_edges} edges`;
-  byId("export-svg").disabled = false;
-  byId("export-png").disabled = false;
   const warnings = analysis.warnings || [];
   setStatus(
     warnings.length > 0
       ? `Analyzed ${label} with ${warnings.length} parser warning(s): ${warnings[0]}`
       : `Analyzed ${label} offline. Blast radius score ${summary.blast_radius_score}/100.`,
   );
+  refreshWhatIf();
 }
+
+// ---------------------------------------------------------------- What-If
+
+function whatifStatus(result) {
+  const { baseline, simulated } = result;
+  return (
+    `What-if: ${result.applied.length} remediation(s) simulated. ` +
+    `Blast radius ${baseline.blast_radius_score} -> ${simulated.blast_radius_score}, ` +
+    `reachable CVEs ${baseline.reachable_cves} -> ${simulated.reachable_cves}, ` +
+    `unpinned ${baseline.unpinned_count} -> ${simulated.unpinned_count}, ` +
+    `copyleft ${baseline.copyleft_count} -> ${simulated.copyleft_count}.`
+  );
+}
+
+async function refreshWhatIf() {
+  if (!state.source) return;
+  const seq = (state.whatifSeq += 1);
+  const wasActive = state.remediated.length > 0;
+  whatif.setBusy(true);
+  try {
+    const result = await simulateWhatIf({ source: state.source, remediations: whatif.remediations() });
+    if (seq !== state.whatifSeq) return;
+    whatif.setResult(result);
+    state.remediated = [...result.remediated_node_ids];
+    if (result.applied.length > 0 || wasActive) {
+      display(result.analysis);
+      setStatus(result.applied.length > 0 ? whatifStatus(result) : "What-if cleared; showing the analyzed baseline.");
+    }
+  } catch (error) {
+    if (seq === state.whatifSeq) setStatus(`What-if simulation failed: ${error.message}`, "error");
+  } finally {
+    if (seq === state.whatifSeq) whatif.setBusy(false);
+  }
+}
+
+// ---------------------------------------------------------------- Scenarios
 
 function markScenario(scenarioId) {
   for (const button of document.querySelectorAll("[data-scenario]")) {
@@ -116,6 +206,8 @@ async function loadScenario(scenarioId) {
         text: detail.input_preview,
         caption: `${detail.scenario.filename} | ${detail.scenario.input_format}${truncated}`,
       },
+      previewComplete: !detail.input_truncated,
+      source: { scenarioId },
     });
     markScenario(scenarioId);
   } catch (error) {
@@ -138,15 +230,29 @@ async function loadScenarioList() {
   return scenarios;
 }
 
-// ---------------------------------------------------------------- Analyze input
+// ---------------------------------------------------------------- Panels
 
-function toggleAnalyzePanel(open) {
-  const toggle = byId("analyze-toggle");
+const PANELS = Object.freeze({ analyze: ["analyze-toggle", "analyze-panel"], diff: ["diff-toggle", "diff-panel"] });
+
+function togglePanel(name, open = null) {
+  const [toggleId, panelId] = PANELS[name];
+  const toggle = byId(toggleId);
   const next = open ?? toggle.getAttribute("aria-expanded") !== "true";
   toggle.setAttribute("aria-expanded", next ? "true" : "false");
-  byId("analyze-panel").hidden = !next;
-  if (next) byId("analyze-content").focus();
+  byId(panelId).hidden = !next;
+  if (!next) return;
+  for (const other of Object.keys(PANELS)) {
+    if (other !== name) togglePanel(other, false);
+  }
+  byId(name === "analyze" ? "analyze-content" : "diff-base").focus();
 }
+
+function previewText(content) {
+  const clipped = content.length > PREVIEW_LIMIT;
+  return { text: clipped ? content.slice(0, PREVIEW_LIMIT) : content, clipped };
+}
+
+// ---------------------------------------------------------------- Analyze input
 
 async function onFileChosen(event) {
   const [file] = event.target.files || [];
@@ -173,22 +279,18 @@ async function onAnalyzeSubmit(event) {
   errorEl.textContent = "";
   setStatus("Running offline analysis...", "busy");
   try {
-    const analysis = await analyzeInput({
-      content,
-      inputFormat: byId("analyze-format").value,
-      filename: state.uploadName,
-    });
+    const input = { content, inputFormat: byId("analyze-format").value, filename: state.uploadName };
+    const analysis = await analyzeInput(input);
     const label = analysis.filename || state.uploadName || "Custom input";
-    const clipped = content.length > PREVIEW_LIMIT;
+    const { text, clipped } = previewText(content);
     applyAnalysis(analysis, {
       label,
-      preview: {
-        text: clipped ? content.slice(0, PREVIEW_LIMIT) : content,
-        caption: `${label} | ${analysis.input_format}${clipped ? " | preview truncated" : ""}`,
-      },
+      preview: { text, caption: `${label} | ${analysis.input_format}${clipped ? " | preview truncated" : ""}` },
+      previewComplete: !clipped,
+      source: { input },
     });
     markScenario(null);
-    toggleAnalyzePanel(false);
+    togglePanel("analyze", false);
   } catch (error) {
     errorEl.textContent = error.message;
     setStatus(`Analysis failed: ${error.message}`, "error");
@@ -198,12 +300,100 @@ async function onAnalyzeSubmit(event) {
 }
 
 function wireAnalyze() {
-  byId("analyze-toggle").addEventListener("click", () => toggleAnalyzePanel());
+  byId("analyze-toggle").addEventListener("click", () => togglePanel("analyze"));
   byId("analyze-file").addEventListener("change", onFileChosen);
   byId("analyze-content").addEventListener("input", () => {
     byId("analyze-error").textContent = "";
   });
   byId("analyze-form").addEventListener("submit", onAnalyzeSubmit);
+}
+
+// ---------------------------------------------------------------- PR diff
+
+function diffSides() {
+  const inputFormat = byId("diff-format").value;
+  return {
+    base: { content: byId("diff-base").value, inputFormat, filename: null },
+    head: { content: byId("diff-head").value, inputFormat, filename: null },
+  };
+}
+
+async function onDiffSubmit(event) {
+  event.preventDefault();
+  const errorEl = byId("diff-error");
+  const { base, head } = diffSides();
+  if (!base.content.trim() || !head.content.trim()) {
+    errorEl.textContent = "Provide both a Base and a Head input to compare.";
+    return;
+  }
+  const submit = byId("diff-submit");
+  submit.disabled = true;
+  errorEl.textContent = "";
+  setStatus("Computing offline PR supply-chain diff...", "busy");
+  try {
+    const [diff, baseAnalysis, headAnalysis] = await Promise.all([
+      diffInputs({ base, head }),
+      analyzeInput(base),
+      analyzeInput(head),
+    ]);
+    renderDiff(diff);
+    byId("diff-clear").disabled = false;
+    const { text, clipped } = previewText(head.content);
+    applyAnalysis(headAnalysis, {
+      label: "PR head",
+      preview: { text, caption: `PR head | ${headAnalysis.input_format}${clipped ? " | preview truncated" : ""}` },
+      previewComplete: !clipped,
+      source: { input: head },
+      diff: { base: baseAnalysis, marks: diffMarks(headAnalysis, diff) },
+    });
+    markScenario(null);
+    const delta = diff.blast_radius_delta;
+    setStatus(
+      `PR diff: ${delta.verdict.replace("_", " ")}. Blast radius ${scoreLine(delta)}, ` +
+        `${diff.added_packages.length} added, ${diff.removed_packages.length} removed, ` +
+        `${diff.introduced_vulnerabilities.length} new CVE(s).`,
+      delta.verdict === "increased_risk" ? "error" : "ok",
+    );
+  } catch (error) {
+    errorEl.textContent = error.message;
+    setStatus(`PR diff failed: ${error.message}`, "error");
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+function exitDiff() {
+  state.diff = null;
+  clearDiff();
+  byId("diff-clear").disabled = true;
+  if (state.analysis) display(state.analysis);
+  setStatus("Exited PR diff view.");
+}
+
+function useActiveAsBase() {
+  const errorEl = byId("diff-error");
+  if (!state.previewComplete || !state.preview.text) {
+    errorEl.textContent = "The active input preview is truncated or empty; paste the Base input manually.";
+    return;
+  }
+  byId("diff-base").value = state.preview.text;
+  errorEl.textContent = "";
+}
+
+function wireDiff() {
+  byId("diff-toggle").addEventListener("click", () => togglePanel("diff"));
+  byId("diff-form").addEventListener("submit", onDiffSubmit);
+  byId("diff-clear").addEventListener("click", exitDiff);
+  byId("diff-use-current").addEventListener("click", useActiveAsBase);
+  byId("diff-copy-base").addEventListener("click", () => {
+    byId("diff-head").value = byId("diff-base").value;
+    byId("diff-head").focus();
+  });
+  for (const id of ["diff-base", "diff-head"]) {
+    byId(id).addEventListener("input", () => {
+      byId("diff-error").textContent = "";
+    });
+  }
 }
 
 // ---------------------------------------------------------------- Graph controls
@@ -214,7 +404,7 @@ function setLayout(layout) {
     button.setAttribute("aria-pressed", button.getAttribute("data-layout") === layout ? "true" : "false");
   }
   if (state.analysis) {
-    graph.render(state.analysis, state.risk, layout);
+    graph.render(state.analysis, state.risk, layout, graphMarks());
   }
 }
 
@@ -230,7 +420,8 @@ function wireGraphControls() {
 
 function exportCaption() {
   const score = state.analysis ? state.analysis.summary.blast_radius_score : 0;
-  return `SUPPLYRADAR | ${state.label.toUpperCase()} | BLAST RADIUS ${score}/100`;
+  const mode = state.remediated.length > 0 ? " | WHAT-IF" : state.diff ? " | PR DIFF" : "";
+  return `SUPPLYRADAR | ${state.label.toUpperCase()}${mode} | BLAST RADIUS ${score}/100`;
 }
 
 function wireExport() {
@@ -265,6 +456,7 @@ export async function bootstrapCockpit() {
   initTabs();
   initInspector();
   wireAnalyze();
+  wireDiff();
   wireGraphControls();
   wireExport();
   const meta = await announceMeta();

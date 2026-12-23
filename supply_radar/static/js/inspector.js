@@ -70,11 +70,53 @@ function sortedFindings(findings) {
 
 // ---------------------------------------------------------------- KPIs
 
-function setKpi(key, { value, sub, tone = null, meter = null }) {
+/** Headline KPI numbers; every metric is "higher is riskier" except nodes (neutral). */
+export function kpiMetrics(analysis) {
+  const summary = analysis.summary;
+  const findings = analysis.findings || [];
+  const licenses = analysis.license_breakdown || {};
+  return {
+    blast: summary.blast_radius_score,
+    nodes: summary.total_nodes,
+    cves: (analysis.vulnerabilities || []).filter((v) => (v.reachability_paths || []).length > 0).length,
+    slop: findings.filter((f) => SLOP_CATEGORIES.has(f.category)).length,
+    drift: (licenses.copyleft || 0) + (licenses.weak_copyleft || 0) + summary.unpinned_count,
+  };
+}
+
+/** Signed delta label: +3, -12, or 0 (ASCII only). */
+export function formatDelta(value) {
+  if (value > 0) return `+${value}`;
+  if (value < 0) return `-${Math.abs(value)}`;
+  return "0";
+}
+
+/** Tone for a signed delta where an increase means more risk. */
+export function deltaTone(key, value) {
+  if (key === "nodes" || value === 0) return "flat";
+  return value > 0 ? "worse" : "better";
+}
+
+function setKpiDelta(card, key, delta, label) {
+  const badge = card.querySelector("[data-kpi-delta]");
+  if (!badge) return;
+  if (delta === null) {
+    badge.hidden = true;
+    badge.textContent = "";
+    return;
+  }
+  badge.hidden = false;
+  badge.textContent = formatDelta(delta);
+  badge.setAttribute("data-delta-tone", deltaTone(key, delta));
+  badge.setAttribute("title", `Change vs ${label}`);
+}
+
+function setKpi(key, { value, sub, tone = null, meter = null, delta = null, deltaLabel = "baseline" }) {
   const card = document.querySelector(`[data-kpi="${key}"]`);
   if (!card) return;
   card.querySelector("[data-kpi-value]").textContent = value;
   card.querySelector("[data-kpi-sub]").textContent = sub;
+  setKpiDelta(card, key, delta, deltaLabel);
   if (tone) {
     card.setAttribute("data-tone", tone);
   } else {
@@ -95,33 +137,45 @@ function worstTone(items) {
   return items.length > 0 ? "high" : null;
 }
 
-export function renderKpis(analysis) {
+/**
+ * Render KPI telemetry. When baseline (another analysis) is given, each card
+ * also shows a signed "+N / -N" delta badge versus that baseline.
+ */
+export function renderKpis(analysis, { baseline = null, baselineLabel = "baseline" } = {}) {
   const summary = analysis.summary;
   const vulns = analysis.vulnerabilities || [];
   const findings = analysis.findings || [];
   const licenses = analysis.license_breakdown || {};
   const score = summary.blast_radius_score;
+  const now = kpiMetrics(analysis);
+  const before = baseline ? kpiMetrics(baseline) : null;
+  const delta = (key) => (before ? now[key] - before[key] : null);
+  const extra = (key) => ({ delta: delta(key), deltaLabel: baselineLabel });
   setKpi("blast", {
     value: String(score),
     sub: `max depth ${summary.max_depth} | ${summary.total_edges} edges`,
     tone: score >= 70 ? "critical" : score >= 40 ? "high" : null,
     meter: score,
+    ...extra("blast"),
   });
   setKpi("nodes", {
     value: `${summary.direct_count} / ${summary.transitive_count}`,
     sub: `${summary.total_nodes} total | ${summary.root_count} root`,
+    ...extra("nodes"),
   });
   const reachable = vulns.filter((v) => (v.reachability_paths || []).length > 0);
   setKpi("cves", {
     value: String(reachable.length),
     sub: `${countBy(reachable, (v) => v.severity === "critical")} critical | ${countBy(reachable, (v) => v.severity === "high")} high | ${vulns.length} matched`,
     tone: worstTone(reachable),
+    ...extra("cves"),
   });
   const slop = findings.filter((f) => SLOP_CATEGORIES.has(f.category));
   setKpi("slop", {
     value: String(slop.length),
     sub: `${countBy(slop, (f) => f.category === "typosquatting")} typosquat | ${countBy(slop, (f) => f.category === "ai_slopsquatting")} AI-hallucinated`,
     tone: worstTone(slop),
+    ...extra("slop"),
   });
   const copyleft = (licenses.copyleft || 0) + (licenses.weak_copyleft || 0);
   const unpinned = summary.unpinned_count;
@@ -129,6 +183,7 @@ export function renderKpis(analysis) {
     value: `${copyleft} / ${unpinned}`,
     sub: `${countBy(findings, (f) => f.category === "mutable_reference")} mutable refs | ${licenses.unknown || 0} unknown licenses`,
     tone: copyleft + unpinned > 0 ? "license" : null,
+    ...extra("drift"),
   });
 }
 
@@ -382,7 +437,7 @@ function activateTab(tabs, next, focus) {
 }
 
 export function initTabs() {
-  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const tabs = [...document.querySelectorAll('#risk-ledger [role="tab"]')];
   tabs.forEach((tab, index) => {
     tab.addEventListener("click", () => activateTab(tabs, tab, false));
     tab.addEventListener("keydown", (event) => {

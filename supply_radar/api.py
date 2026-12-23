@@ -17,6 +17,7 @@ from supply_radar.engine.models import (
     SupplyParseError,
 )
 from supply_radar.engine.service import analyze_content, list_scenarios, scenario_detail
+from supply_radar.engine.whatif import simulate_whatif
 from supply_radar.mcp_http import MCP_PATH
 from supply_radar.mcp_server import MAX_MESSAGE_BYTES
 from supply_radar.persistence.store import SnapshotStore
@@ -32,12 +33,15 @@ from supply_radar.schemas import (
     SnapshotDetailResponse,
     SnapshotListResponse,
     SupplyDiffResponse,
+    WhatIfRequest,
+    WhatIfResponse,
 )
 from supply_radar.secops.slopsquatting import check_packages
 
 ANALYZE_PATH = "/api/v1/analyze"
 SNAPSHOTS_PATH = "/api/v1/snapshots"
 DIFF_PATH = "/api/v1/diff"
+WHATIF_PATH = "/api/v1/whatif"
 # JSON string escaping can inflate the raw content, so the envelope cap is
 # deliberately looser than the content cap enforced by the engine.
 MAX_BODY_BYTES = MAX_INPUT_BYTES * 4
@@ -47,6 +51,7 @@ BODY_LIMITS: dict[str, int] = {
     ANALYZE_PATH: MAX_BODY_BYTES,
     SNAPSHOTS_PATH: MAX_BODY_BYTES,
     DIFF_PATH: MAX_DIFF_BODY_BYTES,
+    WHATIF_PATH: MAX_BODY_BYTES,
     MCP_PATH: MAX_MESSAGE_BYTES,
 }
 _ANALYZE_ERRORS: dict[int | str, dict[str, str]] = {
@@ -183,6 +188,36 @@ def diff(payload: DiffRequest, store: StoreDep) -> SupplyDiffResponse:
     base = resolve_side("base", payload.base, payload.base_snapshot_id, store)
     head = resolve_side("head", payload.head, payload.head_snapshot_id, store)
     return diff_analyses(base, head)
+
+
+def resolve_whatif_source(payload: WhatIfRequest) -> AnalyzeResponse:
+    """Resolve the What-If baseline from an inline input or a built-in scenario."""
+    if (payload.base is None) == (payload.scenario_id is None):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Provide exactly one of 'base' or 'scenario_id'.",
+        )
+    if payload.base is not None:
+        return analyze_or_http(payload.base)
+    detail = scenario_detail(str(payload.scenario_id))
+    if detail is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown scenario '{payload.scenario_id}'.",
+        )
+    return detail.analysis
+
+
+@router.post(
+    "/whatif",
+    response_model=WhatIfResponse,
+    responses={**_ANALYZE_ERRORS, 404: {"description": "Unknown scenario"}},
+    tags=["remediation"],
+)
+def whatif(payload: WhatIfRequest) -> WhatIfResponse:
+    """Simulate toggled remediations and return exact before/after telemetry."""
+    baseline = resolve_whatif_source(payload)
+    return simulate_whatif(baseline, payload.remediations)
 
 
 @router.post(
