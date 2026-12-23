@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     env: str = "development"
     port: int = 8082
     db_path: str = "supply_radar.db"
+    # Optional local overrides for ``supply-radar check`` (never fetched).
+    osv_bundle: str | None = None
+    trusted_catalog: str | None = None
 
     model_config = SettingsConfigDict(
         env_prefix="SUPPLY_",

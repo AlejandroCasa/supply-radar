@@ -2,6 +2,13 @@
 
 ``supply-radar check <target>`` analyzes a lockfile/SBOM/Dockerfile fully
 offline, evaluates opt-in CI gates, and emits text/JSON/SARIF/Markdown output.
+``--osv-bundle`` / ``--trusted-catalog`` (or ``SUPPLY_OSV_BUNDLE`` /
+``SUPPLY_TRUSTED_CATALOG``) swap in local custom catalogs; ``check`` never
+touches the network.
+
+``supply-radar catalog sync`` is the explicit, opt-in way to refresh those local
+catalogs from an HTTPS (SSRF-guarded) or ``file://`` source. It is never run
+implicitly.
 
 Exit codes: ``0`` analysis succeeded and every gate passed; ``1`` one or more
 gates failed (``--sarif-out``/``--brief-out`` are still written first); ``2``
@@ -16,15 +23,26 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from supply_radar import __version__, mcp_stdio
+from supply_radar.config import get_settings
 from supply_radar.engine.diff import diff_analyses
 from supply_radar.engine.models import MAX_INPUT_BYTES, InputFormat, SupplyParseError
 from supply_radar.engine.service import analyze_content
 from supply_radar.exporters.brief import render_pr_brief
 from supply_radar.exporters.sarif import to_sarif_json
 from supply_radar.schemas import AnalyzeResponse, GateReport, SupplyDiffResponse
+from supply_radar.secops.audit import (
+    DEFAULT_CATALOGS,
+    AuditCatalogs,
+    load_audit_catalogs,
+)
+from supply_radar.secops.catalog import CatalogError
 from supply_radar.secops.gates import GateConfig, evaluate_gates, parse_deny_licenses
+
+if TYPE_CHECKING:
+    from supply_radar.secops.catalog_sync import SyncReport
 
 EXIT_OK = 0
 EXIT_GATE_FAILED = 1
@@ -101,6 +119,20 @@ def _add_check_parser(
     check.add_argument("--sarif-out", type=Path, help="Write SARIF 2.1.0 JSON here.")
     check.add_argument("--brief-out", type=Path, help="Write the Markdown brief here.")
     check.add_argument("--output", choices=OUTPUT_CHOICES, default="text")
+    check.add_argument(
+        "--osv-bundle",
+        type=Path,
+        metavar="PATH",
+        help="Local OSV bundle (.json, .zip, or directory of OSV JSON) replacing "
+        "the bundled advisories (default: SUPPLY_OSV_BUNDLE).",
+    )
+    check.add_argument(
+        "--trusted-catalog",
+        type=Path,
+        metavar="PATH",
+        help="Local trusted-package catalog YAML replacing the bundled one "
+        "(default: SUPPLY_TRUSTED_CATALOG).",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -117,7 +149,95 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
     _add_check_parser(subparsers)
     _add_mcp_parser(subparsers)
+    _add_catalog_parser(subparsers)
     return parser
+
+
+def _add_catalog_parser(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    catalog = subparsers.add_parser(
+        "catalog",
+        help="Manage local offline catalogs.",
+        description="Manage local offline OSV bundles and trusted catalogs.",
+    )
+    actions = catalog.add_subparsers(dest="catalog_command", metavar="<action>")
+    sync = actions.add_parser(
+        "sync",
+        help="Explicitly refresh a local catalog (the only networked command).",
+        description=(
+            "Opt-in manual refresh: download an OSV dump or trusted catalog over "
+            "HTTPS (SSRF-guarded) or read a file:// mirror, validate it, and write "
+            "it atomically. Never runs during check, API startup, or tests."
+        ),
+    )
+    sync.add_argument("--kind", choices=("osv", "trusted"), default="osv")
+    sync.add_argument(
+        "--ecosystem",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="OSV ecosystem to mirror (repeatable): PyPI, npm, Go, crates.io, ...",
+    )
+    sync.add_argument(
+        "--source-url",
+        action="append",
+        default=[],
+        metavar="URL",
+        help="https:// or file:// source (repeatable for osv; required for trusted).",
+    )
+    sync.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path(".supply-radar") / "catalogs",
+        help="Directory for osv_bundle.json / trusted_catalog.yaml.",
+    )
+    sync.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Fetch and validate without writing any file.",
+    )
+
+
+def command_catalog(args: argparse.Namespace) -> int:
+    """Run ``supply-radar catalog sync`` (explicit opt-in network refresh)."""
+    # Imported lazily: the networked sync code is never loaded by ``check``.
+    from supply_radar.secops import catalog_sync
+
+    if args.catalog_command != "sync":
+        sys.stderr.write("supply-radar catalog: error: expected 'sync'\n")
+        return EXIT_USAGE
+    try:
+        if args.kind == "osv":
+            report = catalog_sync.sync_osv(
+                ecosystems=args.ecosystem,
+                source_urls=args.source_url,
+                output_dir=args.output_dir,
+                dry_run=args.dry_run,
+            )
+        else:
+            report = catalog_sync.sync_trusted(
+                source_urls=args.source_url,
+                output_dir=args.output_dir,
+                dry_run=args.dry_run,
+            )
+    except CatalogError as exc:
+        sys.stderr.write(f"supply-radar catalog sync: error: {exc}\n")
+        return EXIT_USAGE
+    sys.stdout.write(render_sync_report(report))
+    return EXIT_OK
+
+
+def render_sync_report(report: SyncReport) -> str:
+    """Render a concise, human-readable sync summary."""
+    action = "Wrote" if report.written else "Validated (dry run, nothing written)"
+    lines = [
+        f"{action}: {report.kind} catalog {report.catalog_version}",
+        f"Entries: {report.entries}  Skipped invalid documents: {len(report.skipped)}",
+        f"Output: {report.output.as_posix()}",
+        *(f"Source: {source}" for source in report.sources),
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def _add_mcp_parser(
@@ -163,11 +283,15 @@ def _read_input(path: Path) -> str:
         raise CheckInputError(f"cannot read {path}: {exc}") from exc
 
 
-def load_analysis(path: Path, input_format: InputFormat | None) -> AnalyzeResponse:
+def load_analysis(
+    path: Path,
+    input_format: InputFormat | None,
+    catalogs: AuditCatalogs = DEFAULT_CATALOGS,
+) -> AnalyzeResponse:
     """Read and analyze ``path`` offline; failures raise :class:`CheckInputError`."""
     content = _read_input(path)
     try:
-        return analyze_content(content, input_format, path.name)
+        return analyze_content(content, input_format, path.name, catalogs)
     except SupplyParseError as exc:
         raise CheckInputError(f"{path}: {exc}") from exc
 
@@ -189,13 +313,34 @@ def gate_config(args: argparse.Namespace) -> GateConfig:
     )
 
 
+def _optional_path(flag: Path | None, env_value: str | None) -> Path | None:
+    if flag is not None:
+        return flag
+    return Path(env_value) if env_value else None
+
+
+def load_check_catalogs(args: argparse.Namespace) -> AuditCatalogs:
+    """Load ``--osv-bundle`` / ``--trusted-catalog`` (flags beat env defaults)."""
+    settings = get_settings()
+    osv_bundle = _optional_path(args.osv_bundle, settings.osv_bundle)
+    trusted = _optional_path(args.trusted_catalog, settings.trusted_catalog)
+    if osv_bundle is None and trusted is None:
+        return DEFAULT_CATALOGS
+    try:
+        return load_audit_catalogs(osv_bundle, trusted)
+    except CatalogError as exc:
+        raise CheckInputError(f"invalid custom catalog: {exc}") from exc
+
+
 def run_check(args: argparse.Namespace) -> CheckResult:
     """Analyze the target (and optional base) and evaluate the configured gates."""
     input_format = _input_format(args.format)
-    analysis = load_analysis(args.target, input_format)
+    catalogs = load_check_catalogs(args)
+    analysis = load_analysis(args.target, input_format, catalogs)
     diff = None
     if args.base is not None:
-        diff = diff_analyses(load_analysis(args.base, input_format), analysis)
+        base = load_analysis(args.base, input_format, catalogs)
+        diff = diff_analyses(base, analysis)
     return CheckResult(
         analysis=analysis,
         gate_report=evaluate_gates(analysis, gate_config(args)),
@@ -325,6 +470,8 @@ def main(argv: list[str] | None = None) -> int:
         return command_check(args)
     if args.command == "mcp":
         return command_mcp(args)
+    if args.command == "catalog":
+        return command_catalog(args)
     parser.print_help()
     return EXIT_OK
 

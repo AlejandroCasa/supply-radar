@@ -578,15 +578,21 @@ def match_vulnerabilities(
     roots: Sequence[str],
     *,
     catalog_path: Path | None = None,
+    database: AdvisoryDatabase | None = None,
     max_paths: int = DEFAULT_MAX_PATHS,
 ) -> tuple[VulnerabilityFinding, ...]:
     """Match every non-root node against the offline OSV catalog.
+
+    ``database`` (for example a custom bundle from
+    :func:`supply_radar.secops.osv_bundle.load_osv_bundle`) takes precedence
+    over ``catalog_path``; both default to the bundled catalog.
 
     Each finding carries up to ``max_paths`` deterministic shortest
     reachability paths from the roots plus a remediation pin that clears every
     fixable advisory known for the package.
     """
-    database = advisory_database(catalog_path)
+    if database is None:
+        database = advisory_database(catalog_path)
     root_ids = frozenset(roots)
     graph = ReachabilityGraph(root_ids, ((e.source, e.target) for e in edges))
     findings: list[VulnerabilityFinding] = []

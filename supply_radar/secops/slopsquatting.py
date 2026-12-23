@@ -1,7 +1,8 @@
 """Offline AI slopsquatting, typosquatting, and mutable reference detector.
 
 Every signal is computed deterministically against the versioned trusted
-package catalog. No network calls are made and no package code is executed.
+package catalog (the bundled snapshot by default, or a custom catalog passed in
+explicitly). No network calls are made and no package code is executed.
 """
 
 from __future__ import annotations
@@ -174,12 +175,25 @@ class EcosystemIndex:
     by_deletion: Mapping[str, tuple[str, ...]]
     longest: int
     anchors: tuple[str, ...]
+    homoglyphs: Mapping[str, str]
+    suffixes: tuple[str, ...]
+    catalog_version: str
+
+
+def resolve_catalog(catalog: TrustedCatalog | None) -> TrustedCatalog:
+    """Return ``catalog`` or, when ``None``, the bundled trusted snapshot."""
+    return trusted_catalog() if catalog is None else catalog
+
+
+def ecosystem_index(
+    ecosystem: str, catalog: TrustedCatalog | None = None
+) -> EcosystemIndex | None:
+    """Return the trusted index for ``ecosystem`` (or an alias), if any."""
+    return _catalog_index(resolve_catalog(catalog), ecosystem)
 
 
 @lru_cache(maxsize=64)
-def ecosystem_index(ecosystem: str) -> EcosystemIndex | None:
-    """Return the trusted index for ``ecosystem`` (or an alias), if any."""
-    catalog = trusted_catalog()
+def _catalog_index(catalog: TrustedCatalog, ecosystem: str) -> EcosystemIndex | None:
     key = catalog.resolve_ecosystem(ecosystem)
     return None if key is None else build_index(catalog, key)
 
@@ -203,6 +217,9 @@ def build_index(catalog: TrustedCatalog, key: str) -> EcosystemIndex:
         by_deletion=MappingProxyType({k: tuple(v) for k, v in by_deletion.items()}),
         longest=max(len(name) for name in trusted),
         anchors=tuple(sorted(normalize_name(a, entry.normalization) for a in anchors)),
+        homoglyphs=MappingProxyType(dict(catalog.homoglyphs)),
+        suffixes=catalog.hallucination.suffixes,
+        catalog_version=catalog.version,
     )
 
 
@@ -233,10 +250,16 @@ class NameAssessment:
     signal: NameSignal | None
 
 
-@lru_cache(maxsize=_NAME_CACHE_SIZE)
-def assess_name(ecosystem: str, name: str) -> NameAssessment:
+def assess_name(
+    ecosystem: str, name: str, catalog: TrustedCatalog | None = None
+) -> NameAssessment:
     """Classify ``name`` as trusted, typosquatted, hallucinated, or unknown."""
-    index = ecosystem_index(ecosystem)
+    return _assess_name(resolve_catalog(catalog), ecosystem, name)
+
+
+@lru_cache(maxsize=_NAME_CACHE_SIZE)
+def _assess_name(catalog: TrustedCatalog, ecosystem: str, name: str) -> NameAssessment:
+    index = _catalog_index(catalog, ecosystem)
     if index is None:
         return NameAssessment(None, name.strip().lower(), False, None)
     normalized = normalize_name(name, index.normalization)
@@ -252,8 +275,8 @@ def assess_name(ecosystem: str, name: str) -> NameAssessment:
 
 def confusable_signal(index: EcosystemIndex, normalized: str) -> NameSignal | None:
     """Detect separator and homoglyph spoofing of a trusted package."""
-    homoglyphs = trusted_catalog().homoglyphs
-    match = index.by_skeleton.get(confusable_skeleton(normalized, homoglyphs))
+    skeleton = confusable_skeleton(normalized, index.homoglyphs)
+    match = index.by_skeleton.get(skeleton)
     if not normalized or match is None:
         return None
     distance = damerau_levenshtein(normalized, match)
@@ -320,19 +343,16 @@ def matching_suffix(remainder: str, suffixes: Sequence[str]) -> str | None:
 
 def hallucination_signal(index: EcosystemIndex, normalized: str) -> NameSignal | None:
     """Detect untrusted ``<anchor>-<generic suffix>`` AI-hallucination names."""
-    catalog = trusted_catalog()
     hyphenated = _SEPARATORS.sub("-", normalized)
     for anchor in index.anchors:
         if not hyphenated.startswith(f"{anchor}-"):
             continue
-        suffix = matching_suffix(
-            hyphenated[len(anchor) + 1 :], catalog.hallucination.suffixes
-        )
+        suffix = matching_suffix(hyphenated[len(anchor) + 1 :], index.suffixes)
         if suffix is None:
             continue
         evidence = (
             f"'{normalized}' is absent from the curated {index.ecosystem} registry "
-            f"snapshot (catalog {catalog.version}).",
+            f"snapshot (catalog {index.catalog_version}).",
             f"Name pairs trusted anchor '{anchor}' with generic suffix '-{suffix}', "
             "a common AI-hallucinated dependency pattern.",
         )
@@ -379,22 +399,26 @@ def name_finding(
     )
 
 
-def node_name_finding(node: DependencyNode) -> SecurityFinding | None:
+def node_name_finding(
+    node: DependencyNode, catalog: TrustedCatalog | None = None
+) -> SecurityFinding | None:
     """Evaluate a graph node's package name against the trusted snapshot."""
-    assessment = assess_name(node.ecosystem, node.name)
+    assessment = assess_name(node.ecosystem, node.name, catalog)
     return name_finding(assessment, node.name, node.ecosystem, node.id)
 
 
 def check_packages(
-    ecosystem: str, packages: Sequence[str]
+    ecosystem: str,
+    packages: Sequence[str],
+    catalog: TrustedCatalog | None = None,
 ) -> SlopsquattingCheckResponse:
     """Evaluate raw package names directly against the offline detector."""
-    catalog = trusted_catalog()
+    catalog = resolve_catalog(catalog)
     canonical = catalog.resolve_ecosystem(ecosystem)
     label = canonical or ecosystem.strip().lower()
     results: list[PackageVerdict] = []
     for package in dict.fromkeys(name.strip() for name in packages):
-        assessment = assess_name(label, package)
+        assessment = _assess_name(catalog, label, package)
         finding = name_finding(assessment, package, label, None)
         results.append(
             PackageVerdict(
@@ -419,10 +443,14 @@ def check_packages(
 _Reason = tuple[str, Severity, str]
 
 
-@lru_cache(maxsize=1)
-def mutable_references() -> frozenset[str]:
+def mutable_references(catalog: TrustedCatalog | None = None) -> frozenset[str]:
     """Mutable tag and branch names from the trusted catalog."""
-    return frozenset(ref.lower() for ref in trusted_catalog().mutable_references)
+    return _mutable_references(resolve_catalog(catalog))
+
+
+@lru_cache(maxsize=8)
+def _mutable_references(catalog: TrustedCatalog) -> frozenset[str]:
+    return frozenset(ref.lower() for ref in catalog.mutable_references)
 
 
 def has_digest(node: DependencyNode) -> bool:
@@ -439,9 +467,11 @@ def range_specifier(node: DependencyNode) -> str | None:
     return None
 
 
-def mutable_reasons(node: DependencyNode) -> list[_Reason]:
+def mutable_reasons(
+    node: DependencyNode, catalog: TrustedCatalog | None = None
+) -> list[_Reason]:
     """Collect every reason why ``node`` resolves to a moving target."""
-    mutable = mutable_references()
+    mutable = mutable_references(catalog)
     tag = (node.tag or "").lower()
     version = (node.version or "").lower()
     reasons: list[_Reason] = []
@@ -489,11 +519,13 @@ def _unpinned_reason(node: DependencyNode) -> _Reason:
     )
 
 
-def mutable_reference_finding(node: DependencyNode) -> SecurityFinding | None:
+def mutable_reference_finding(
+    node: DependencyNode, catalog: TrustedCatalog | None = None
+) -> SecurityFinding | None:
     """Flag unpinned nodes and mutable tags/refs (``:latest``, ``@main``, ranges)."""
     if has_digest(node):
         return None
-    reasons = mutable_reasons(node)
+    reasons = mutable_reasons(node, catalog)
     if not reasons:
         return None
     signal, severity, _ = reasons[0]
