@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from dataclasses import replace
 from typing import Any
 
 from supply_radar.engine.models import (
@@ -16,7 +17,8 @@ from supply_radar.engine.parsers._common import optional_str
 
 _ECOSYSTEM = "pypi"
 _ROOT_SOURCE_KEYS = ("editable", "virtual")
-_GROUP_TABLES = ("optional-dependencies", "dev-dependencies")
+_DEV_TABLE = "dev-dependencies"
+_GROUP_TABLES = ("optional-dependencies", _DEV_TABLE)
 _NAME_SEPARATORS = re.compile(r"[-_.]+")
 
 
@@ -25,8 +27,10 @@ def parse_uv_lock(content: str) -> ParsedGraph:
     entries = _package_entries(_load_toml(content))
     graph = ParsedGraph(InputFormat.UV_LOCK)
     index = _register_packages(graph, entries)
+    prod_edges: set[tuple[str, str]] = set()
     for entry in entries:
-        _link_dependencies(graph, index, entry)
+        prod_edges |= _link_dependencies(graph, index, entry)
+    _mark_dev_only(graph, prod_edges)
     return graph
 
 
@@ -106,13 +110,15 @@ def _register_packages(
     return index
 
 
-def _dependency_specs(entry: dict[str, Any]) -> list[dict[str, Any]]:
-    specs = _named_tables(entry.get("dependencies"))
+def _dependency_specs(entry: dict[str, Any]) -> list[tuple[dict[str, Any], bool]]:
+    """Return ``(spec, is_dev)`` pairs; only ``dev-dependencies`` are dev."""
+    specs = [(spec, False) for spec in _named_tables(entry.get("dependencies"))]
     for table in _GROUP_TABLES:
         groups = entry.get(table)
         if isinstance(groups, dict):
+            is_dev = table == _DEV_TABLE
             for group in groups.values():
-                specs.extend(_named_tables(group))
+                specs.extend((spec, is_dev) for spec in _named_tables(group))
     return specs
 
 
@@ -127,9 +133,11 @@ def _resolve(index: dict[str, list[str]], spec: dict[str, Any]) -> str | None:
 
 def _link_dependencies(
     graph: ParsedGraph, index: dict[str, list[str]], entry: dict[str, Any]
-) -> None:
+) -> set[tuple[str, str]]:
+    """Add every dependency edge of ``entry``; return the production edges."""
     source_id = _node_id(entry)
-    for spec in _dependency_specs(entry):
+    prod_edges: set[tuple[str, str]] = set()
+    for spec, is_dev in _dependency_specs(entry):
         target = _resolve(index, spec)
         if target is None:
             graph.warn(
@@ -137,3 +145,30 @@ def _link_dependencies(
             )
             continue
         graph.add_edge(source_id, target)
+        if not is_dev:
+            prod_edges.add((source_id, target))
+    return prod_edges
+
+
+def reachable_from(roots: list[str], edges: set[tuple[str, str]]) -> set[str]:
+    """Return ``roots`` plus every node reachable over ``edges`` (cycle-safe)."""
+    children: dict[str, list[str]] = {}
+    for source, target in edges:
+        children.setdefault(source, []).append(target)
+    seen = set(roots)
+    stack = list(roots)
+    while stack:
+        for child in children.get(stack.pop(), ()):
+            if child not in seen:
+                seen.add(child)
+                stack.append(child)
+    return seen
+
+
+def _mark_dev_only(graph: ParsedGraph, prod_edges: set[tuple[str, str]]) -> None:
+    """Mark packages reachable from the roots only via dev groups as ``dev``."""
+    if not graph.roots:
+        return
+    production = reachable_from(graph.roots, prod_edges)
+    for node_id in sorted(reachable_from(graph.roots, graph.edges) - production):
+        graph.packages[node_id] = replace(graph.packages[node_id], scope="dev")

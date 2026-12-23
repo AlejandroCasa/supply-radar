@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Literal
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
 MAX_NODES = 10_000
@@ -25,6 +26,38 @@ class InputFormat(StrEnum):
     CARGO_LOCK = "Cargo.lock"
     SPDX_JSON = "spdx-json"
     GITHUB_ACTIONS = "github-actions"
+
+
+DependencyScope = Literal["prod", "dev", "unknown"]
+
+# Raw parser scope markers that mean "not shipped to production".
+_DEV_MARKERS = frozenset({"dev", "test", "build"})
+
+# Formats whose lockfile/SBOM explicitly declares dev vs production membership;
+# an unmarked package in one of these is therefore a production dependency.
+SCOPE_AWARE_FORMATS = frozenset(
+    {
+        InputFormat.UV_LOCK,
+        InputFormat.PACKAGE_LOCK,
+        InputFormat.PNPM_LOCK,
+        InputFormat.POETRY_LOCK,
+        InputFormat.CYCLONEDX_JSON,
+        InputFormat.SPDX_JSON,
+    }
+)
+
+
+def classify_scope(raw_scope: str | None, input_format: InputFormat) -> DependencyScope:
+    """Collapse a raw parser scope marker into ``prod`` / ``dev`` / ``unknown``.
+
+    ``dev``/``test``/``build`` markers are ``dev``. Otherwise (including
+    ``optional`` and ``indirect``) the package is ``prod`` when the format
+    declares scopes, and ``unknown`` when it does not (e.g. bare
+    ``requirements.txt``, ``yarn.lock``, ``go.mod``, ``Cargo.lock``).
+    """
+    if raw_scope in _DEV_MARKERS:
+        return "dev"
+    return "prod" if input_format in SCOPE_AWARE_FORMATS else "unknown"
 
 
 class SupplyParseError(ValueError):
@@ -54,6 +87,13 @@ class PackageRecord:
     source: str | None = None
     purl: str | None = None
     scope: str | None = None
+    dependency_scope: DependencyScope | None = None
+
+    def classified_scope(self, input_format: InputFormat) -> DependencyScope:
+        """Explicit ``dependency_scope`` or one derived from the raw ``scope``."""
+        if self.dependency_scope is not None:
+            return self.dependency_scope
+        return classify_scope(self.scope, input_format)
 
 
 @dataclass(slots=True)

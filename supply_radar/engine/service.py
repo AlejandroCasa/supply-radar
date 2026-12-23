@@ -15,6 +15,7 @@ from supply_radar.schemas import (
     ScenarioSummary,
 )
 from supply_radar.secops.audit import DEFAULT_CATALOGS, AuditCatalogs, audit_analysis
+from supply_radar.secops.import_reachability import SourceImports
 
 PREVIEW_CHARS = 8_000
 
@@ -24,14 +25,17 @@ def analyze_content(
     input_format: InputFormat | None = None,
     filename: str | None = None,
     catalogs: AuditCatalogs = DEFAULT_CATALOGS,
+    source_imports: SourceImports | None = None,
 ) -> AnalyzeResponse:
     """Parse ``content`` offline and return its blast-radius and risk analysis.
 
     ``catalogs`` optionally overrides the bundled OSV / trusted catalogs with
     pre-loaded local bundles; the default keeps every call fully offline.
+    ``source_imports`` (from :func:`scan_source_dir`) enables import-level
+    reachability tagging of findings.
     """
     parsed = parse_supply_input(content, input_format, filename)
-    return audit_analysis(analyze_graph(parsed, filename), catalogs)
+    return audit_analysis(analyze_graph(parsed, filename), catalogs, source_imports)
 
 
 def scenario_summary(scenario: Scenario) -> ScenarioSummary:

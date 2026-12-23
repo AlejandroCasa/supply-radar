@@ -249,7 +249,17 @@ def _summary_table(analysis: AnalyzeResponse, gate_report: GateReport) -> list[s
         ["Security Findings", str(len(analysis.findings))],
         ["Unpinned Count", str(summary.unpinned_count)],
     ]
+    statuses = _import_status_counts(analysis)
+    if statuses:
+        rows.append(["CVE Import Status", statuses])
     return _table(("Metric", "Value"), rows)
+
+
+def _import_status_counts(analysis: AnalyzeResponse) -> str:
+    counts = Counter(
+        item.import_status for item in analysis.vulnerabilities if item.import_status
+    )
+    return ", ".join(f"{count} {status}" for status, count in sorted(counts.items()))
 
 
 def _gate_row(check: GateCheck) -> list[str]:

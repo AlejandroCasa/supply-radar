@@ -21,6 +21,7 @@ _SUPPORTED_SPECS = frozenset({"1.5", "1.6"})
 _CONTAINER_ECOSYSTEMS = frozenset({"docker", "oci"})
 _MUTABLE_VERSIONS = frozenset({"latest", "main", "master", "stable", "edge", "*"})
 _RANGE_PREFIXES = ("^", "~", ">", "<", "=")
+_DEV_PROPERTIES = frozenset({"cdx:npm:package:development", "cdx:dev", "dev"})
 
 
 def parse_cyclonedx(content: str) -> ParsedGraph:
@@ -118,6 +119,29 @@ def _qualified_name(component: dict[str, Any], name: str) -> str:
     return f"{group}/{name}" if group else name
 
 
+def _is_development(component: dict[str, Any]) -> bool:
+    properties = component.get("properties")
+    return isinstance(properties, list) and any(
+        isinstance(item, dict)
+        and item.get("name") in _DEV_PROPERTIES
+        and str(item.get("value")).lower() == "true"
+        for item in properties
+    )
+
+
+def component_scope(component: dict[str, Any]) -> str | None:
+    """Map CycloneDX ``scope`` / dev properties onto a raw scope marker.
+
+    ``excluded`` components (not part of the shipped runtime) and components
+    flagged by a development property are ``dev``; ``optional`` stays
+    ``optional``; ``required`` or an absent scope (the spec default) is prod.
+    """
+    scope = component.get("scope")
+    if scope == "excluded" or _is_development(component):
+        return "dev"
+    return "optional" if scope == "optional" else None
+
+
 def component_record(component: dict[str, Any]) -> PackageRecord | None:
     """Convert a CycloneDX component object into a ``PackageRecord``."""
     name = optional_str(component.get("name"))
@@ -137,6 +161,7 @@ def component_record(component: dict[str, Any]) -> PackageRecord | None:
         tag=version if ecosystem in _CONTAINER_ECOSYSTEMS else None,
         source=optional_str(component.get("type")),
         purl=purl,
+        scope=component_scope(component),
     )
 
 

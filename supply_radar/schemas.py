@@ -4,7 +4,14 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from supply_radar.engine.models import InputFormat
+from supply_radar.engine.models import DependencyScope, InputFormat
+
+ImportStatus = Literal["IMPORTED_IN_PROD", "LOCKFILE_ONLY", "DEV_ONLY"]
+_IMPORT_STATUS_DESCRIPTION = (
+    "Import-level reachability: DEV_ONLY for dev-scoped packages; with a source "
+    "scan, IMPORTED_IN_PROD when production code imports it (or a package that "
+    "depends on it), else LOCKFILE_ONLY. Null when undetermined."
+)
 
 
 class HealthResponse(BaseModel):
@@ -54,6 +61,11 @@ class DependencyNode(BaseModel):
     scope: str | None = Field(
         default=None,
         description="Dependency scope marker such as 'dev', 'optional', or 'indirect'.",
+    )
+    dependency_scope: DependencyScope = Field(
+        default="prod",
+        description="Classified scope: 'prod', 'dev', or 'unknown' when the input "
+        "format does not declare dev vs production membership.",
     )
 
 
@@ -139,6 +151,9 @@ class SecurityFinding(BaseModel):
         default=None, ge=0, description="Damerau-Levenshtein distance, if any."
     )
     license_category: LicenseCategory | None = None
+    import_status: ImportStatus | None = Field(
+        default=None, description=_IMPORT_STATUS_DESCRIPTION
+    )
 
 
 class LicenseBreakdown(BaseModel):
@@ -183,6 +198,9 @@ class VulnerabilityFinding(BaseModel):
     summary: str
     remediation: str = ""
     references: tuple[str, ...] = ()
+    import_status: ImportStatus | None = Field(
+        default=None, description=_IMPORT_STATUS_DESCRIPTION
+    )
 
 
 class AnalyzeResponse(BaseModel):

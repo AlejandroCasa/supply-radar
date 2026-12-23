@@ -17,6 +17,7 @@ from supply_radar.schemas import (
     SecurityFinding,
 )
 from supply_radar.secops.catalog import TrustedCatalog, load_trusted_catalog
+from supply_radar.secops.import_reachability import SourceImports, apply_import_status
 from supply_radar.secops.licenses import audit_licenses
 from supply_radar.secops.osv import AdvisoryDatabase, match_vulnerabilities
 from supply_radar.secops.osv_bundle import load_osv_bundle
@@ -96,19 +97,27 @@ def audit_nodes(
 
 
 def audit_analysis(
-    response: AnalyzeResponse, catalogs: AuditCatalogs = DEFAULT_CATALOGS
+    response: AnalyzeResponse,
+    catalogs: AuditCatalogs = DEFAULT_CATALOGS,
+    source_imports: SourceImports | None = None,
 ) -> AnalyzeResponse:
-    """Return ``response`` enriched with findings, licenses, and OSV matches."""
+    """Return ``response`` enriched with findings, licenses, and OSV matches.
+
+    Findings on dev-scoped packages are always tagged ``DEV_ONLY``; passing
+    ``source_imports`` (an offline source scan) additionally tags production
+    packages ``IMPORTED_IN_PROD`` or ``LOCKFILE_ONLY``.
+    """
     findings, breakdown = audit_nodes(
         response.nodes, frozenset(response.roots), catalogs.trusted
     )
     vulnerabilities = match_vulnerabilities(
         response.nodes, response.edges, response.roots, database=catalogs.advisories
     )
-    return response.model_copy(
+    audited = response.model_copy(
         update={
             "findings": findings,
             "license_breakdown": breakdown,
             "vulnerabilities": vulnerabilities,
         }
     )
+    return apply_import_status(audited, source_imports)

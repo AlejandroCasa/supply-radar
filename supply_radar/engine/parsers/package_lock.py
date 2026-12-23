@@ -76,6 +76,8 @@ def _from_legacy(
                 "version": entry.get("version"),
                 "resolved": entry.get("resolved"),
                 "dependencies": _string_map(entry.get("requires")),
+                "dev": entry.get("dev"),
+                "optional": entry.get("optional"),
             }
             nested = entry.get("dependencies")
             if isinstance(nested, dict):
@@ -109,6 +111,19 @@ def _license(value: object) -> str | None:
     return optional_str(value)
 
 
+def npm_scope(entry: dict[str, Any]) -> str | None:
+    """Return ``dev`` / ``optional`` from npm's ``dev`` / ``optional`` flags.
+
+    ``devOptional`` packages are optional dependencies of a production package
+    (npm sets ``dev`` only when strictly dev-only), so they stay ``optional``.
+    """
+    if entry.get("dev") is True:
+        return "dev"
+    if entry.get("optional") is True or entry.get("devOptional") is True:
+        return "optional"
+    return None
+
+
 def _record(name: str, entry: dict[str, Any]) -> PackageRecord:
     version = optional_str(entry.get("version"))
     return PackageRecord(
@@ -120,6 +135,7 @@ def _record(name: str, entry: dict[str, Any]) -> PackageRecord:
         pinned=version is not None,
         source=optional_str(entry.get("resolved")),
         purl=f"pkg:npm/{name}@{version}" if version else None,
+        scope=npm_scope(entry),
     )
 
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,7 +33,12 @@ from supply_radar.engine.models import MAX_INPUT_BYTES, InputFormat, SupplyParse
 from supply_radar.engine.service import analyze_content
 from supply_radar.exporters.brief import render_pr_brief
 from supply_radar.exporters.sarif import to_sarif_json
-from supply_radar.schemas import AnalyzeResponse, GateReport, SupplyDiffResponse
+from supply_radar.schemas import (
+    AnalyzeResponse,
+    GateReport,
+    ImportStatus,
+    SupplyDiffResponse,
+)
 from supply_radar.secops.audit import (
     DEFAULT_CATALOGS,
     AuditCatalogs,
@@ -40,6 +46,11 @@ from supply_radar.secops.audit import (
 )
 from supply_radar.secops.catalog import CatalogError
 from supply_radar.secops.gates import GateConfig, evaluate_gates, parse_deny_licenses
+from supply_radar.secops.import_reachability import (
+    SourceImports,
+    SourceScanError,
+    scan_source_dir,
+)
 
 if TYPE_CHECKING:
     from supply_radar.secops.catalog_sync import SyncReport
@@ -49,6 +60,11 @@ EXIT_GATE_FAILED = 1
 EXIT_USAGE = 2
 FORMAT_CHOICES: tuple[str, ...] = ("auto", *(fmt.value for fmt in InputFormat))
 OUTPUT_CHOICES: tuple[str, ...] = ("text", "json", "sarif", "brief")
+IMPORT_STATUSES: tuple[ImportStatus, ...] = (
+    "IMPORTED_IN_PROD",
+    "LOCKFILE_ONLY",
+    "DEV_ONLY",
+)
 
 
 class CheckInputError(Exception):
@@ -132,6 +148,13 @@ def _add_check_parser(
         metavar="PATH",
         help="Local trusted-package catalog YAML replacing the bundled one "
         "(default: SUPPLY_TRUSTED_CATALOG).",
+    )
+    check.add_argument(
+        "--source-dir",
+        type=Path,
+        metavar="PATH",
+        help="Scan local Python/JS/TS sources offline (AST/token imports) and tag "
+        "findings IMPORTED_IN_PROD / LOCKFILE_ONLY / DEV_ONLY.",
     )
 
 
@@ -287,13 +310,26 @@ def load_analysis(
     path: Path,
     input_format: InputFormat | None,
     catalogs: AuditCatalogs = DEFAULT_CATALOGS,
+    source_imports: SourceImports | None = None,
 ) -> AnalyzeResponse:
     """Read and analyze ``path`` offline; failures raise :class:`CheckInputError`."""
     content = _read_input(path)
     try:
-        return analyze_content(content, input_format, path.name, catalogs)
+        return analyze_content(
+            content, input_format, path.name, catalogs, source_imports
+        )
     except SupplyParseError as exc:
         raise CheckInputError(f"{path}: {exc}") from exc
+
+
+def load_source_imports(source_dir: Path | None) -> SourceImports | None:
+    """Scan ``--source-dir`` offline (``None`` when the flag is absent)."""
+    if source_dir is None:
+        return None
+    try:
+        return scan_source_dir(source_dir)
+    except SourceScanError as exc:
+        raise CheckInputError(str(exc)) from exc
 
 
 def artifact_uri(path: Path) -> str:
@@ -336,10 +372,11 @@ def run_check(args: argparse.Namespace) -> CheckResult:
     """Analyze the target (and optional base) and evaluate the configured gates."""
     input_format = _input_format(args.format)
     catalogs = load_check_catalogs(args)
-    analysis = load_analysis(args.target, input_format, catalogs)
+    source_imports = load_source_imports(getattr(args, "source_dir", None))
+    analysis = load_analysis(args.target, input_format, catalogs, source_imports)
     diff = None
     if args.base is not None:
-        base = load_analysis(args.base, input_format, catalogs)
+        base = load_analysis(args.base, input_format, catalogs, source_imports)
         diff = diff_analyses(base, analysis)
     return CheckResult(
         analysis=analysis,
@@ -403,6 +440,27 @@ def _gate_lines(report: GateReport) -> list[str]:
     return lines
 
 
+def scope_line(analysis: AnalyzeResponse) -> str:
+    """Summarize classified dependency scopes of non-root nodes."""
+    counts = Counter(n.dependency_scope for n in analysis.nodes if n.depth > 0)
+    return (
+        f"Dependency scope: {counts['prod']} prod, {counts['dev']} dev, "
+        f"{counts['unknown']} unknown"
+    )
+
+
+def import_status_line(analysis: AnalyzeResponse) -> str | None:
+    """Summarize vulnerability import statuses (``None`` when none is tagged)."""
+    counts = Counter(
+        v.import_status for v in analysis.vulnerabilities if v.import_status
+    )
+    if not counts:
+        return None
+    return "Vulnerability import status: " + ", ".join(
+        f"{counts[status]} {status}" for status in IMPORT_STATUSES
+    )
+
+
 def render_text(result: CheckResult) -> str:
     """Render a concise human-readable check summary."""
     analysis = result.analysis
@@ -413,9 +471,13 @@ def render_text(result: CheckResult) -> str:
         f"Blast radius score: {summary.blast_radius_score}/100",
         f"Nodes: {summary.total_nodes} total, {summary.direct_count} direct, "
         f"{summary.transitive_count} transitive, {summary.unpinned_count} unpinned",
+        scope_line(analysis),
         f"Vulnerabilities: {len(analysis.vulnerabilities)}  "
         f"Findings: {len(analysis.findings)}",
     ]
+    status_line = import_status_line(analysis)
+    if status_line is not None:
+        lines.append(status_line)
     if result.diff is not None:
         lines.append(_diff_line(result.diff))
     lines.extend(_gate_lines(result.gate_report))

@@ -159,6 +159,7 @@ def _build_node(
         purl=record.purl,
         source=record.source,
         scope=record.scope,
+        dependency_scope=record.classified_scope(parsed.input_format),
     )
 
 
