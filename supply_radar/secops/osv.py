@@ -38,6 +38,9 @@ from supply_radar.schemas import (
     VulnerabilityFinding,
 )
 from supply_radar.secops.catalog import CATALOG_DIR, CatalogError
+from supply_radar.secops.ecosystems import (
+    canonical_ecosystem as _canonical_ecosystem,
+)
 from supply_radar.secops.reachability import (
     DEFAULT_MAX_PATHS,
     Reachability,
@@ -242,8 +245,8 @@ def _is_zero(event: OsvEvent) -> bool:
 
 
 def canonical_ecosystem(ecosystem: str) -> str:
-    """Map OSV ecosystem names (``PyPI``) onto graph ecosystem keys (``pypi``)."""
-    return ecosystem.strip().lower()
+    """Map OSV ecosystem names (``PyPI``, ``Go``) onto graph keys (``pypi``)."""
+    return _canonical_ecosystem(ecosystem)
 
 
 def normalize_package(ecosystem: str, name: str) -> str:

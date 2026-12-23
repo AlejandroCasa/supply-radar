@@ -11,6 +11,7 @@ from supply_radar import __version__
 from supply_radar.api import body_size_guard
 from supply_radar.api import router as api_router
 from supply_radar.config import get_settings
+from supply_radar.engine.models import InputFormat
 from supply_radar.mcp_http import router as mcp_router
 from supply_radar.schemas import HealthResponse, ServiceMetaResponse
 
@@ -50,12 +51,7 @@ def create_app() -> FastAPI:
             service=settings.app_name,
             version=__version__,
             mode="offline-deterministic",
-            supported_inputs=(
-                "uv.lock",
-                "package-lock.json",
-                "cyclonedx-json",
-                "Dockerfile",
-            ),
+            supported_inputs=tuple(fmt.value for fmt in InputFormat),
         )
 
     @application.get("/", response_class=HTMLResponse)

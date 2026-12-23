@@ -404,7 +404,7 @@ def test_unwritable_artifact(workspace: Path, capsys: CaptureFixture) -> None:
         ["check", UV, "--max-risk-score", "-1"],
         ["check", UV, "--max-risk-score", "abc"],
         ["check", UV, "--output", "xml"],
-        ["check", UV, "--format", "poetry.lock"],
+        ["check", UV, "--format", "gradle.lockfile"],
         ["bogus"],
     ],
 )

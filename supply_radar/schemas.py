@@ -51,6 +51,10 @@ class DependencyNode(BaseModel):
     tag: str | None = None
     purl: str | None = None
     source: str | None = None
+    scope: str | None = Field(
+        default=None,
+        description="Dependency scope marker such as 'dev', 'optional', or 'indirect'.",
+    )
 
 
 class DependencyEdge(BaseModel):

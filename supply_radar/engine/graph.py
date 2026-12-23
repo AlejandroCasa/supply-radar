@@ -158,6 +158,7 @@ def _build_node(
         tag=record.tag,
         purl=record.purl,
         source=record.source,
+        scope=record.scope,
     )
 
 

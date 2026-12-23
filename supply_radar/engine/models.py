@@ -17,6 +17,14 @@ class InputFormat(StrEnum):
     PACKAGE_LOCK = "package-lock.json"
     CYCLONEDX_JSON = "cyclonedx-json"
     DOCKERFILE = "Dockerfile"
+    PNPM_LOCK = "pnpm-lock.yaml"
+    YARN_LOCK = "yarn.lock"
+    POETRY_LOCK = "poetry.lock"
+    REQUIREMENTS_TXT = "requirements.txt"
+    GO_MOD = "go.mod"
+    CARGO_LOCK = "Cargo.lock"
+    SPDX_JSON = "spdx-json"
+    GITHUB_ACTIONS = "github-actions"
 
 
 class SupplyParseError(ValueError):
@@ -45,6 +53,7 @@ class PackageRecord:
     tag: str | None = None
     source: str | None = None
     purl: str | None = None
+    scope: str | None = None
 
 
 @dataclass(slots=True)

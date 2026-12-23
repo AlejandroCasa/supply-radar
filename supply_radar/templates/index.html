@@ -52,7 +52,7 @@
       <div class="analyze-options">
         <label class="eyebrow" for="analyze-file">Or upload a file</label>
         <input type="file" id="analyze-file" name="file"
-          accept=".lock,.json,.txt,Dockerfile,application/json,text/plain">
+          accept=".lock,.json,.txt,.yaml,.yml,.mod,Dockerfile,application/json,text/plain">
         <label class="eyebrow" for="analyze-format">Format</label>
         <select id="analyze-format" name="input_format">
           <option value="">Auto-detect</option>
@@ -60,6 +60,14 @@
           <option value="package-lock.json">package-lock.json</option>
           <option value="cyclonedx-json">CycloneDX JSON</option>
           <option value="Dockerfile">Dockerfile</option>
+          <option value="pnpm-lock.yaml">pnpm-lock.yaml</option>
+          <option value="yarn.lock">yarn.lock</option>
+          <option value="poetry.lock">poetry.lock</option>
+          <option value="requirements.txt">requirements.txt</option>
+          <option value="go.mod">go.mod</option>
+          <option value="Cargo.lock">Cargo.lock</option>
+          <option value="spdx-json">SPDX JSON</option>
+          <option value="github-actions">GitHub Actions workflow</option>
         </select>
         <button type="submit" class="btn btn-primary" id="analyze-submit">Run offline analysis</button>
         <p class="form-error" id="analyze-error" role="alert"></p>

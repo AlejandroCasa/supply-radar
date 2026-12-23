@@ -191,10 +191,10 @@ def test_unknown_osv_fields_are_ignored_for_forward_compatibility() -> None:
 
 def test_unsupported_ecosystem_versions_are_not_validated() -> None:
     record = make_advisory(
-        ecosystem="Go", events=[{"introduced": "0"}, {"fixed": "whatever"}]
+        ecosystem="Hex", events=[{"introduced": "0"}, {"fixed": "whatever"}]
     )
     catalog = parse_osv_catalog({"catalog_version": "x", "advisories": [record]})
-    assert catalog.advisories[0].affected[0].package.ecosystem == "Go"
+    assert catalog.advisories[0].affected[0].package.ecosystem == "Hex"
 
 
 def test_read_json_errors(tmp_path: Path) -> None:
@@ -401,14 +401,14 @@ def test_explicit_versions_list(tmp_path: Path) -> None:
 
 def test_unsupported_ecosystem_matches_only_explicit_versions(tmp_path: Path) -> None:
     advisory = make_advisory(
-        ecosystem="Go",
-        name="example.com/mod",
+        ecosystem="Hex",
+        name="example_mod",
         range_type="SEMVER",
         events=[{"introduced": "0"}, {"fixed": "v1.5.0"}],
         versions=["v1.2.0"],
     )
-    hit = make_node("example.com/mod", "v1.2.0", ecosystem="go")
-    miss = make_node("example.com/mod", "v1.3.0", ecosystem="go")
+    hit = make_node("example_mod", "v1.2.0", ecosystem="hex")
+    miss = make_node("example_mod", "v1.3.0", ecosystem="hex")
     (finding,) = match_single(tmp_path, advisory, hit)
     assert finding.fixed_version is None
     assert finding.recommended_pin is None

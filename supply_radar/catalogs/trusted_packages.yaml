@@ -4,7 +4,7 @@
 # typosquatting detector. Names listed here are legitimate, widely used
 # packages. Typosquatted or hallucinated names (for example "reqeusts" or
 # "fastapi-jwt-helper") MUST NEVER be added to this list.
-version: "2026.12.16"
+version: "2026.12.23"
 
 ecosystems:
   pypi:
@@ -292,6 +292,73 @@ ecosystems:
       - traefik
       - ubuntu
       - vault
+  # Go module paths are deliberately omitted: major-version suffixes
+  # (".../v4" vs ".../v5") and golang.org/x/* siblings sit within edit
+  # distance 2 of each other and would produce typosquat false positives.
+  cargo:
+    normalization: lowercase
+    aliases:
+      - crates.io
+    packages:
+      - anyhow
+      - async-trait
+      - axum
+      - bytes
+      - chrono
+      - clap
+      - futures
+      - hyper
+      - itoa
+      - libc
+      - log
+      - once_cell
+      - proc-macro2
+      - quote
+      - rand
+      - regex
+      - reqwest
+      - serde
+      - serde_derive
+      - serde_json
+      - syn
+      - thiserror
+      - tokio
+      - tracing
+      - unicode-ident
+      - uuid
+  github-actions:
+    normalization: lowercase
+    aliases:
+      - githubactions
+    packages:
+      - actions/cache
+      - actions/checkout
+      - actions/configure-pages
+      - actions/deploy-pages
+      - actions/download-artifact
+      - actions/github-script
+      - actions/setup-dotnet
+      - actions/setup-go
+      - actions/setup-java
+      - actions/setup-node
+      - actions/setup-python
+      - actions/upload-artifact
+      - actions/upload-pages-artifact
+      - astral-sh/setup-uv
+      - aws-actions/configure-aws-credentials
+      - azure/login
+      - codecov/codecov-action
+      - docker/build-push-action
+      - docker/login-action
+      - docker/metadata-action
+      - docker/setup-buildx-action
+      - docker/setup-qemu-action
+      - github/codeql-action/analyze
+      - github/codeql-action/init
+      - github/codeql-action/upload-sarif
+      - google-github-actions/auth
+      - peter-evans/create-pull-request
+      - softprops/action-gh-release
 
 # AI hallucination ("slopsquatting") patterns: an untrusted package whose name
 # combines a popular anchor framework with a generic, plausible-sounding suffix

@@ -16,6 +16,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from supply_radar.secops.ecosystems import canonical_ecosystem
+
 VersionKey = tuple[object, ...]
 
 _PEP440 = re.compile(
@@ -110,12 +112,18 @@ def semver_key(version: str) -> VersionKey | None:
 
 VersionParser = Callable[[str], VersionKey | None]
 
-_PARSERS: dict[str, VersionParser] = {"pypi": pep440_key, "npm": semver_key}
+_PARSERS: dict[str, VersionParser] = {
+    "pypi": pep440_key,
+    "npm": semver_key,
+    "go": semver_key,
+    "cargo": semver_key,
+    "github-actions": semver_key,
+}
 
 
 def version_parser(ecosystem: str) -> VersionParser | None:
     """Return the version-key parser for an OSV/graph ecosystem, if supported."""
-    return _PARSERS.get(ecosystem.strip().lower())
+    return _PARSERS.get(canonical_ecosystem(ecosystem))
 
 
 def parse_version(ecosystem: str, version: str | None) -> VersionKey | None:

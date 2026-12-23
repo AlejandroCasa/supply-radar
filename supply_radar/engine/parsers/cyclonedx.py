@@ -11,7 +11,11 @@ from supply_radar.engine.models import (
     ParsedGraph,
     SupplyParseError,
 )
-from supply_radar.engine.parsers._common import load_json_object, optional_str
+from supply_radar.engine.parsers._common import (
+    link_orphans_to_root,
+    load_json_object,
+    optional_str,
+)
 
 _SUPPORTED_SPECS = frozenset({"1.5", "1.6"})
 _CONTAINER_ECOSYSTEMS = frozenset({"docker", "oci"})
@@ -31,7 +35,7 @@ def parse_cyclonedx(content: str) -> ParsedGraph:
             graph.add_package(record)
     _link_dependencies(graph, document.get("dependencies"))
     if root_id is not None:
-        _link_flat_root(graph, root_id)
+        link_orphans_to_root(graph, root_id)
     return graph
 
 
@@ -157,13 +161,3 @@ def _add_known_edge(graph: ParsedGraph, source: str, target: object) -> None:
         graph.add_edge(source, target)
         return
     graph.warn(f"Ignored CycloneDX dependency '{source}' -> '{target}' (unknown ref).")
-
-
-def _link_flat_root(graph: ParsedGraph, root_id: str) -> None:
-    """Attach orphan components to the root when the SBOM omits root edges."""
-    if any(source == root_id for source, _ in graph.edges):
-        return
-    targets = {target for _, target in graph.edges}
-    for node_id in sorted(graph.packages):
-        if node_id != root_id and node_id not in targets:
-            graph.add_edge(root_id, node_id)

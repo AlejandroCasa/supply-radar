@@ -293,12 +293,12 @@ def test_matching_suffix_prefers_longest() -> None:
 
 
 def test_unsupported_ecosystem_is_not_evaluated() -> None:
-    assessment = assess_name("cargo", "Serde")
+    assessment = assess_name("nuget", "Serde")
     assert assessment.ecosystem is None
     assert assessment.normalized == "serde"
     assert not assessment.trusted
     assert assessment.signal is None
-    assert ecosystem_index("cargo") is None
+    assert ecosystem_index("nuget") is None
 
 
 def test_overlong_names_skip_distance_scan() -> None:
@@ -493,7 +493,7 @@ def test_bundled_catalogs_are_versioned_and_valid() -> None:
     assert trusted.version
     assert {"pypi", "npm", "docker"} <= set(trusted.ecosystems)
     assert trusted.resolve_ecosystem("OCI") == "docker"
-    assert trusted.resolve_ecosystem("cargo") is None
+    assert trusted.resolve_ecosystem("nuget") is None
     licenses = {entry.id for entry in spdx_catalog().licenses}
     required = {
         "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD",
@@ -691,7 +691,7 @@ def test_check_endpoint_flags_squats() -> None:
 
 
 def test_check_endpoint_unsupported_ecosystem_and_aliases() -> None:
-    unsupported = check_packages("cargo", ["serde"])
+    unsupported = check_packages("nuget", ["serde"])
     assert not unsupported.supported
     assert unsupported.results[0].findings == ()
     aliased = client.post(CHECK_PATH, json={"ecosystem": "oci", "packages": ["pyth0n"]})
