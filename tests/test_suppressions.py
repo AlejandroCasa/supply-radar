@@ -177,7 +177,11 @@ def test_normalize_name_uses_pep503_for_pypi_only() -> None:
             "pkg:golang/github.com/x/net@v0.1.0?type=module#sub",
             ProductMatcher("github.com/x/net", "go", "v0.1.0"),
         ),
-        ("pkg:maven/org.acme/widget", ProductMatcher("widget", "maven", None)),
+        # Namespaced like the CycloneDX ``group/name`` graph node it must match.
+        (
+            "pkg:maven/org.acme/widget",
+            ProductMatcher("org.acme/widget", "maven", None),
+        ),
         ("pkg:cargo/serde@1.0.0", ProductMatcher("serde", "cargo", "1.0.0")),
     ],
 )

@@ -28,6 +28,7 @@ from supply_radar.engine.parsers._common import (
     table_list,
 )
 from supply_radar.engine.parsers.uv_lock import normalize_name
+from supply_radar.engine.purl import purl_for
 
 _LABEL = "poetry.lock"
 # Sources pinned by commit or local path: no distribution hashes apply.
@@ -87,7 +88,7 @@ def _record(entry: dict[str, Any]) -> PackageRecord:
         ecosystem="pypi",
         pinned=version is not None,
         source=_source(entry),
-        purl=f"pkg:pypi/{normalized}@{version}" if version else None,
+        purl=purl_for("pypi", normalized, version),
         scope=poetry_scope(entry),
     )
 

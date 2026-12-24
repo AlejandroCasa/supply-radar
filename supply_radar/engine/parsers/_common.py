@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import yaml
 
 from supply_radar.engine.models import PackageRecord, ParsedGraph, SupplyParseError
+from supply_radar.engine.purl import purl_for
 
 _VCS_PREFIXES = (
     "git+",
@@ -124,11 +125,8 @@ def split_npm_spec(spec: str) -> tuple[str, str]:
 
 
 def npm_purl(name: str, version: str | None) -> str | None:
-    """Return the ``pkg:npm`` purl of a pinned npm package."""
-    if version is None:
-        return None
-    encoded = name.replace("@", "%40", 1) if name.startswith("@") else name
-    return f"pkg:npm/{encoded}@{version}"
+    """Return the canonical ``pkg:npm`` purl (scope encoded as ``%40scope``)."""
+    return purl_for("npm", name, version)
 
 
 def add_synthetic_root(graph: ParsedGraph, node_id: str, label: str) -> str:

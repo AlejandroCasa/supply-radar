@@ -378,7 +378,8 @@ def test_cyclonedx_16_flat_sbom_links_root_to_components() -> None:
     assert core.ecosystem == "maven"
     assert core.license == "Apache-2.0 AND Custom License"
     nginx = _node(result, "pkg:docker/library/nginx@sha256:abc123")
-    assert nginx.pinned and nginx.tag == "1.27" and nginx.ecosystem == "docker"
+    assert nginx.pinned and nginx.tag == "1.27" and nginx.ecosystem == "oci"
+    assert nginx.purl == "pkg:oci/nginx@sha256:abc123"
     loose = _node(result, "no-purl@^1.0.0")
     assert loose.ecosystem == "generic" and not loose.pinned
     assert _node(result, "pkg:maven/org.example/core-shaded@1.2.3").direct

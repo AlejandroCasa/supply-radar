@@ -18,6 +18,7 @@ from supply_radar.engine.models import (
     ParsedGraph,
     SupplyParseError,
 )
+from supply_radar.engine.purl import purl_for
 
 _LOCAL_PREFIXES = ("./", "../", "/")
 
@@ -175,6 +176,6 @@ def _record(module: GoModule, require: GoRequire) -> PackageRecord:
         version=version,
         ecosystem="go",
         source=source,
-        purl=f"pkg:golang/{name}@{version}",
+        purl=purl_for("go", name, version),
         scope=scope,
     )

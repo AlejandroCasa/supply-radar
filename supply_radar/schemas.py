@@ -392,6 +392,9 @@ class PackageChange(BaseModel):
     license_category: LicenseCategory
 
 
+VersionDirection = Literal["upgrade", "downgrade", "mixed", "unknown"]
+
+
 class VersionChange(BaseModel):
     """A package present on both sides whose resolved version(s) changed."""
 
@@ -402,6 +405,11 @@ class VersionChange(BaseModel):
     base_versions: tuple[str, ...]
     head_versions: tuple[str, ...]
     direct: bool
+    direction: VersionDirection = Field(
+        default="unknown",
+        description="Ecosystem-aware move (PEP 440 / SemVer / Go): 'upgrade', "
+        "'downgrade', 'mixed', or 'unknown' when versions cannot be ordered.",
+    )
 
 
 class LicenseChange(BaseModel):

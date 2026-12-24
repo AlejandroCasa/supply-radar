@@ -14,22 +14,23 @@ suppression can never silently hide risk.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import get_args
-from urllib.parse import unquote
 
+from supply_radar.engine.purl import (
+    PurlError,
+    ecosystem_for_type,
+    normalize_package_name,
+    parse_purl,
+)
 from supply_radar.schemas import FindingCategory, SuppressionSource
-from supply_radar.secops.ecosystems import canonical_ecosystem
+from supply_radar.secops.versions import versions_equal
 
 # The TTL alarm itself can never be suppressed.
 SUPPRESSIBLE_CATEGORIES: frozenset[str] = frozenset(get_args(FindingCategory)) - {
     "expired_suppression"
 }
-# Ecosystems whose purl namespace is part of the package name in the graph.
-_NAMESPACED_ECOSYSTEMS = frozenset({"npm", "go", "github-actions"})
-_PEP503_SEPARATORS = re.compile(r"[-_.]+")
 
 
 class SuppressionError(ValueError):
@@ -37,11 +38,10 @@ class SuppressionError(ValueError):
 
 
 def normalize_name(name: str, ecosystem: str | None) -> str:
-    """Normalize a package name for matching (PEP 503 for PyPI, else lowercase)."""
-    lowered = name.strip().lower()
-    if ecosystem == "pypi":
-        return _PEP503_SEPARATORS.sub("-", lowered)
-    return lowered
+    """Normalize a package name for matching (canonical purl identity rules)."""
+    if ecosystem is None:
+        return name.strip().lower()
+    return normalize_package_name(ecosystem, name)
 
 
 def to_utc(value: datetime) -> datetime:
@@ -112,38 +112,30 @@ class ProductMatcher:
         cls, name: str, ecosystem: str | None, version: str | None
     ) -> ProductMatcher:
         """Build a matcher with canonical ecosystem and normalized name."""
-        canonical = None if ecosystem is None else canonical_ecosystem(ecosystem)
+        canonical = None if ecosystem is None else ecosystem_for_type(ecosystem)
         return cls(normalize_name(name, canonical), canonical, version)
 
     def matches(self, name: str, ecosystem: str, version: str | None) -> bool:
-        """Match a package; a pinned version never matches an unknown one."""
-        canonical = canonical_ecosystem(ecosystem)
+        """Match a package; a pinned version never matches an unknown one.
+
+        Versions compare with the ecosystem's ordering, so ``1.0`` selects an
+        installed ``1.0.0`` on PyPI and ``1.2.3`` selects Go's ``v1.2.3``.
+        """
+        canonical = ecosystem_for_type(ecosystem)
         if self.ecosystem is not None and self.ecosystem != canonical:
             return False
         if self.name != normalize_name(name, canonical):
             return False
-        return self.version is None or self.version == version
-
-
-def _purl_body(purl: str, where: str) -> tuple[str, str]:
-    if not purl.startswith("pkg:") or "/" not in purl:
-        raise SuppressionError(f"{where}: invalid package URL {purl!r}")
-    body = purl[4:].split("#", 1)[0].split("?", 1)[0]
-    purl_type, _, path = body.partition("/")
-    if not purl_type or not path.strip("/"):
-        raise SuppressionError(f"{where}: invalid package URL {purl!r}")
-    return canonical_ecosystem(purl_type), path.strip("/")
+        return self.version is None or versions_equal(canonical, self.version, version)
 
 
 def product_from_purl(purl: str, where: str) -> ProductMatcher:
-    """Parse ``pkg:<type>/<namespace>/<name>@<version>`` into a matcher."""
-    ecosystem, path = _purl_body(purl.strip(), where)
-    path, _, version = path.partition("@")
-    segments = [unquote(segment) for segment in path.split("/") if segment]
-    name = segments[-1]
-    if ecosystem in _NAMESPACED_ECOSYSTEMS:
-        name = "/".join(segments)
-    return ProductMatcher.create(name, ecosystem, unquote(version) or None)
+    """Parse a canonicalizable ``pkg:`` product into a matcher (fail-closed)."""
+    try:
+        parsed = parse_purl(purl)
+    except PurlError:
+        raise SuppressionError(f"{where}: invalid package URL {purl!r}") from None
+    return ProductMatcher.create(parsed.package_name, parsed.ecosystem, parsed.version)
 
 
 @dataclass(frozen=True, slots=True)

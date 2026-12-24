@@ -16,6 +16,7 @@ from supply_radar.engine.parsers._common import (
     load_json_object,
     optional_str,
 )
+from supply_radar.engine.purl import canonical_purl, try_parse_purl
 
 _SUPPORTED_SPECS = frozenset({"1.5", "1.6"})
 _CONTAINER_ECOSYSTEMS = frozenset({"docker", "oci"})
@@ -76,10 +77,14 @@ def _iter_components(raw: object) -> list[dict[str, Any]]:
 
 
 def ecosystem_from_purl(purl: str | None) -> str:
-    """Extract the package-URL type (``pkg:<type>/...``) as the ecosystem."""
-    if purl is None or not purl.startswith("pkg:") or "/" not in purl:
-        return "generic"
-    return purl[4:].split("/", 1)[0].lower() or "generic"
+    """Map a valid package URL onto its canonical graph ecosystem.
+
+    ``pkg:golang`` becomes ``go``, ``pkg:docker`` / ``pkg:oci`` become ``oci``,
+    and ``pkg:github`` becomes ``github-actions`` so SBOM nodes meet lockfile
+    nodes and OSV advisories on the same key; invalid input is ``generic``.
+    """
+    parsed = try_parse_purl(purl)
+    return "generic" if parsed is None else parsed.ecosystem
 
 
 def is_pinned_version(version: str | None, purl: str | None) -> bool:
@@ -151,16 +156,17 @@ def component_record(component: dict[str, Any]) -> PackageRecord | None:
     purl = optional_str(component.get("purl"))
     fallback = f"{name}@{version}" if version else name
     ecosystem = ecosystem_from_purl(purl)
+    qualified = _qualified_name(component, name)
     return PackageRecord(
         id=optional_str(component.get("bom-ref")) or purl or fallback,
-        name=_qualified_name(component, name),
+        name=qualified,
         version=version,
         ecosystem=ecosystem,
         license=licenses_expression(component.get("licenses")),
         pinned=is_pinned_version(version, purl),
         tag=version if ecosystem in _CONTAINER_ECOSYSTEMS else None,
         source=optional_str(component.get("type")),
-        purl=purl,
+        purl=canonical_purl(ecosystem, qualified, version, purl),
         scope=component_scope(component),
     )
 

@@ -26,6 +26,7 @@ from supply_radar.engine.parsers._common import (
     optional_str,
     table_list,
 )
+from supply_radar.engine.purl import purl_for
 
 _LABEL = "Cargo.lock"
 _REGISTRY_PREFIXES = ("registry+", "sparse+")
@@ -70,7 +71,7 @@ def _record(entry: dict[str, Any]) -> PackageRecord:
         ecosystem="cargo",
         pinned=version is not None,
         source=optional_str(entry.get("source")),
-        purl=f"pkg:cargo/{name}@{version}" if version else None,
+        purl=purl_for("cargo", name, version),
     )
 
 

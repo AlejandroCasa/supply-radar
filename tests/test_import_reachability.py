@@ -556,7 +556,8 @@ def test_unscannable_ecosystems_stay_undetermined() -> None:
     for finding in analysis.findings:
         by_ecosystem.setdefault(finding.ecosystem, set()).add(finding.import_status)
     assert by_ecosystem["pypi"] == {"LOCKFILE_ONLY"}
-    for ecosystem in ("docker", "deb", "github"):
+    # SBOM ``pkg:docker`` / ``pkg:github`` purls map onto canonical ecosystems.
+    for ecosystem in ("oci", "deb", "github-actions"):
         assert by_ecosystem[ecosystem] == {None}
 
 

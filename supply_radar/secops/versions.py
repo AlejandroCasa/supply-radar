@@ -1,11 +1,20 @@
-"""Deterministic, dependency-free version parsing for OSV range matching.
+"""Deterministic, dependency-free version parsing for OSV ranges and PR diffs.
 
-Two orderings are supported, both pure functions of the version string:
+Three orderings are supported, all pure functions of the version string:
 
-* ``PyPI`` -- a PEP 440 subset (epoch, release, ``a``/``b``/``rc`` pre-release,
-  ``post`` and ``dev`` segments, local labels ignored).
-* ``npm`` -- SemVer 2.0.0 (leading ``v``/``=`` stripped, build metadata ignored,
-  pre-release identifiers compared field by field).
+* ``PyPI`` -- PEP 440 (epoch ``1!``, release with trailing zeros insignificant
+  so ``1.0 == 1.0.0``, ``a``/``b``/``rc`` pre-releases, ``.postN`` and
+  ``.devN`` segments; ``+local`` labels are ignored for range comparisons).
+  The resulting order is ``dev < a < b < rc < final < post``.
+* ``npm`` / ``cargo`` / GitHub Actions -- SemVer 2.0.0 (one leading
+  ``v``/``=`` stripped, build metadata validated then ignored, numeric
+  pre-release identifiers ordered numerically and below alphanumeric ones,
+  and a pre-release always lower than its release). Missing ``minor`` /
+  ``patch`` default to ``0`` so OSV bounds such as ``introduced: "0"`` work.
+* ``Go`` -- module versions are SemVer with a ``v`` prefix. Pseudo-versions
+  (``v0.0.0-20240102030405-abcdef123456``,
+  ``v1.2.4-0.20240102030405-abcdef123456``) are SemVer pre-releases ordered
+  by their UTC timestamp, and ``+incompatible`` is build metadata.
 
 Unparseable input yields ``None`` instead of raising so that malformed or
 unpinned lockfile entries never crash an analysis.
@@ -49,14 +58,17 @@ _NO_DEV = 1 << 62
 
 _SEMVER = re.compile(
     r"""
-    ^(?P<major>0|[1-9]\d*)
+    ^(?:=\s*)?v?
+    (?P<major>0|[1-9]\d*)
     (?:\.(?P<minor>0|[1-9]\d*))?
     (?:\.(?P<patch>0|[1-9]\d*))?
     (?:-(?P<pre>[0-9a-z-]+(?:\.[0-9a-z-]+)*))?
+    (?:\+[0-9a-z-]+(?:\.[0-9a-z-]+)*)?
     $
     """,
     re.VERBOSE | re.IGNORECASE,
 )
+_LEADING_ZERO = re.compile(r"^0\d+$")
 
 
 def _optional_int(raw: str | None) -> int:
@@ -86,28 +98,48 @@ def pep440_key(version: str) -> VersionKey | None:
     return (_optional_int(match["epoch"]), tuple(release), pre, post, dev)
 
 
-def _prerelease_key(raw: str | None) -> VersionKey:
+def _prerelease_key(raw: str | None) -> VersionKey | None:
     if raw is None:
         return (1,)
+    parts = raw.split(".")
+    if any(_LEADING_ZERO.match(part) for part in parts):
+        return None
     fields = tuple(
-        (0, int(part), "") if part.isdigit() else (1, 0, part.lower())
-        for part in raw.split(".")
+        (0, int(part), "") if part.isdigit() else (1, 0, part.lower()) for part in parts
     )
     return (0, fields)
 
 
 def semver_key(version: str) -> VersionKey | None:
-    """Return a SemVer 2.0.0 precedence key, or ``None`` when unparseable."""
-    cleaned = version.strip().lstrip("=vV").split("+", 1)[0]
-    match = _SEMVER.match(cleaned)
+    """Return a SemVer 2.0.0 precedence key, or ``None`` when unparseable.
+
+    Build metadata (``+build.5``, Go's ``+incompatible``) is validated but
+    ignored for precedence; numeric pre-release identifiers with leading
+    zeros are rejected as the specification requires.
+    """
+    match = _SEMVER.match(version.strip())
     if match is None:
+        return None
+    pre = _prerelease_key(match["pre"])
+    if pre is None:
         return None
     return (
         int(match["major"]),
         _optional_int(match["minor"]),
         _optional_int(match["patch"]),
-        _prerelease_key(match["pre"]),
+        pre,
     )
+
+
+def go_key(version: str) -> VersionKey | None:
+    """Return a Go module version key (SemVer plus pseudo-version ordering).
+
+    ``vX.0.0-yyyymmddhhmmss-hash`` precedes ``vX.0.0``, and
+    ``vX.Y.(Z+1)-0.yyyymmddhhmmss-hash`` sits strictly between ``vX.Y.Z`` and
+    ``vX.Y.(Z+1)``; the fixed-width UTC timestamp orders pseudo-versions of
+    the same base chronologically. ``+incompatible`` never affects order.
+    """
+    return semver_key(version)
 
 
 VersionParser = Callable[[str], VersionKey | None]
@@ -115,7 +147,7 @@ VersionParser = Callable[[str], VersionKey | None]
 _PARSERS: dict[str, VersionParser] = {
     "pypi": pep440_key,
     "npm": semver_key,
-    "go": semver_key,
+    "go": go_key,
     "cargo": semver_key,
     "github-actions": semver_key,
 }
@@ -132,3 +164,20 @@ def parse_version(ecosystem: str, version: str | None) -> VersionKey | None:
     if parser is None or not version:
         return None
     return parser(version)
+
+
+def compare_versions(ecosystem: str, left: str, right: str) -> int | None:
+    """Return ``-1``/``0``/``1`` comparing two versions, or ``None`` if unordered."""
+    left_key = parse_version(ecosystem, left)
+    right_key = parse_version(ecosystem, right)
+    if left_key is None or right_key is None:
+        return None
+    return (left_key > right_key) - (left_key < right_key)
+
+
+def versions_equal(ecosystem: str, left: str | None, right: str | None) -> bool:
+    """Ecosystem-aware equality (``1.0 == 1.0.0`` in PyPI), else exact text."""
+    if left is None or right is None:
+        return left == right
+    order = compare_versions(ecosystem, left, right)
+    return left.strip() == right.strip() if order is None else order == 0

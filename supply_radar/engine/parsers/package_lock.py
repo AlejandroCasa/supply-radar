@@ -15,6 +15,7 @@ from supply_radar.engine.parsers._common import (
     direct_source_url,
     load_json_object,
     mapping,
+    npm_purl,
     optional_str,
 )
 
@@ -143,7 +144,7 @@ def _record(name: str, entry: dict[str, Any]) -> PackageRecord:
         license=_license(entry.get("license")),
         pinned=version is not None,
         source=optional_str(entry.get("resolved")),
-        purl=f"pkg:npm/{name}@{version}" if version else None,
+        purl=npm_purl(name, version),
         scope=npm_scope(entry),
     )
 

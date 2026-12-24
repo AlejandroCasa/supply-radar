@@ -74,12 +74,18 @@ function packageRow(pkg, mark) {
   );
 }
 
+/** Ecosystem-aware move label (PEP 440 / SemVer / Go), empty when unordered. */
+function directionLabel(direction) {
+  return direction && direction !== "unknown" ? ` (${direction})` : "";
+}
+
 function versionRow(change) {
+  const move = `${versions(change.base_versions)} -> ${versions(change.head_versions)}`;
   return row(
     [
       chip(change.direct ? "direct" : "transitive", "changed"),
       text(change.name, "diff-pkg"),
-      text(`${versions(change.base_versions)} -> ${versions(change.head_versions)}`),
+      text(`${move}${directionLabel(change.direction)}`),
     ],
     "changed",
   );

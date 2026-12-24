@@ -793,7 +793,8 @@ def test_spdx_graph() -> None:
     jest = graph.packages["SPDXRef-jest"]
     assert jest.scope == "dev" and not jest.pinned
     alpine = graph.packages["SPDXRef-alpine"]
-    assert alpine.ecosystem == "docker" and alpine.tag == "latest"
+    assert alpine.ecosystem == "oci" and alpine.tag == "latest"
+    assert alpine.purl == "pkg:oci/alpine?tag=latest"
     assert graph.packages["SPDXRef-orphan"].version is None
     assert "no-id" not in {record.name for record in graph.packages.values()}
     assert any("SPDXRef-ghost" in warning for warning in graph.warnings)
@@ -890,7 +891,7 @@ def test_github_actions_workflow_graph() -> None:
     assert pinned.ecosystem == "github-actions"
     tagged = graph.packages["github-actions:actions/setup-python@v5"]
     assert not tagged.pinned and tagged.tag == "v5"
-    assert tagged.purl == "pkg:githubactions/actions/setup-python@v5"
+    assert tagged.purl == "pkg:github/actions/setup-python@v5"
     branch = graph.packages["github-actions:tj-actions/changed-files@main"]
     assert not branch.pinned and branch.tag == "main"
     unversioned = graph.packages["github-actions:actions/cache"]
@@ -1046,7 +1047,8 @@ def test_scope_propagates_to_dependency_nodes() -> None:
 def test_common_helpers() -> None:
     assert split_npm_spec("@scope/a@^1") == ("@scope/a", "^1")
     assert split_npm_spec("plain") == ("plain", "")
-    assert npm_purl("a", None) is None
+    assert npm_purl("a", None) == "pkg:npm/a"
+    assert npm_purl("@Types/Node", "20.1.0") == "pkg:npm/%40types/node@20.1.0"
     with pytest.raises(SupplyParseError, match="Invalid demo TOML"):
         load_toml_document("x = ", "demo")
     with pytest.raises(SupplyParseError, match="Invalid demo YAML"):

@@ -31,6 +31,7 @@ from pydantic import (
     model_validator,
 )
 
+from supply_radar.engine.purl import node_identity, normalize_package_name
 from supply_radar.schemas import (
     DependencyEdge,
     DependencyNode,
@@ -46,7 +47,6 @@ from supply_radar.secops.reachability import (
     Reachability,
     ReachabilityGraph,
 )
-from supply_radar.secops.slopsquatting import normalize_name
 from supply_radar.secops.versions import VersionKey, VersionParser, version_parser
 
 OSV_ADVISORIES_FILE = "osv_advisories.json"
@@ -251,9 +251,7 @@ def canonical_ecosystem(ecosystem: str) -> str:
 
 def normalize_package(ecosystem: str, name: str) -> str:
     """Normalize a package name using its ecosystem identity rules."""
-    if canonical_ecosystem(ecosystem) == "pypi":
-        return normalize_name(name, "pep503")
-    return normalize_name(name, "lowercase")
+    return normalize_package_name(ecosystem, name)
 
 
 # ``None`` bound encodes ``introduced: "0"`` -- lower than every version.
@@ -447,7 +445,8 @@ class AdvisoryMatch:
 def match_node(node: DependencyNode, database: AdvisoryDatabase) -> list[AdvisoryMatch]:
     """Return every distinct advisory affecting ``node`` (one per advisory id)."""
     matches: dict[str, AdvisoryMatch] = {}
-    for entry in database.lookup(node.ecosystem, node.name):
+    ecosystem, name = node_identity(node.ecosystem, node.name, node.purl)
+    for entry in database.lookup(ecosystem, name):
         advisory_id = entry.advisory.id
         if advisory_id not in matches and is_affected(entry, node.version):
             matches[advisory_id] = AdvisoryMatch(

@@ -28,6 +28,7 @@ from supply_radar.engine.parsers._common import (
     table_list,
 )
 from supply_radar.engine.parsers.dockerfile import image_record
+from supply_radar.engine.purl import purl_for
 
 ECOSYSTEM = "github-actions"
 _WORKFLOW_ECOSYSTEM = "github-workflow"
@@ -132,5 +133,5 @@ def action_record(reference: str) -> PackageRecord:
         pinned=pinned,
         tag=None if pinned else version,
         source=reference,
-        purl=f"pkg:githubactions/{name}@{version}" if version else None,
+        purl=purl_for(ECOSYSTEM, name, version),
     )

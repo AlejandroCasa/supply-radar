@@ -22,6 +22,7 @@ from supply_radar.engine.models import (
 )
 from supply_radar.engine.parsers._common import add_synthetic_root, direct_source_url
 from supply_radar.engine.parsers.uv_lock import normalize_name
+from supply_radar.engine.purl import purl_for
 
 _LABEL = "requirements.txt"
 _COMMENT = re.compile(r"(?:^|\s)#.*$")
@@ -218,7 +219,7 @@ def _record(requirement: Requirement, hash_mode: bool = False) -> PackageRecord:
         pinned=requirement.pinned,
         tag=requirement.specifier,
         source=requirement.source,
-        purl=f"pkg:pypi/{normalized}@{version}" if version else None,
+        purl=purl_for("pypi", normalized, version),
         has_integrity=_integrity(requirement, hash_mode),
         direct_url=direct_source_url(requirement.source),
     )

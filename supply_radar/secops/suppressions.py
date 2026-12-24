@@ -37,6 +37,7 @@ from pathlib import Path
 
 import yaml
 
+from supply_radar.engine.purl import PackageIdentity, node_identity
 from supply_radar.schemas import (
     AnalyzeResponse,
     AppliedSuppression,
@@ -267,12 +268,15 @@ def _applied(
 
 
 def _vulnerability_rule(
-    item: VulnerabilityFinding, rules: Sequence[SuppressionRule]
+    item: VulnerabilityFinding,
+    rules: Sequence[SuppressionRule],
+    identity: PackageIdentity,
 ) -> SuppressionRule | None:
     ids = (item.advisory_id, *item.aliases)
+    ecosystem, name = identity
     for rule in rules:
         if rule.matches_vulnerability(ids) and rule.matches_package(
-            item.package_name, item.ecosystem, item.installed_version
+            name, ecosystem, item.installed_version
         ):
             return rule
     return None
@@ -281,12 +285,13 @@ def _vulnerability_rule(
 def _finding_rule(
     finding: SecurityFinding,
     rules: Sequence[SuppressionRule],
-    versions: Mapping[str, str | None],
+    identity: PackageIdentity,
+    version: str | None,
 ) -> SuppressionRule | None:
-    version = versions.get(finding.node_id or "")
+    ecosystem, name = identity
     for rule in rules:
         if rule.matches_finding(finding.id, finding.category) and rule.matches_package(
-            finding.package, finding.ecosystem, version
+            name, ecosystem, version
         ):
             return rule
     return None
@@ -295,16 +300,21 @@ def _finding_rule(
 def _license_rule(
     node: DependencyNode, rules: Sequence[SuppressionRule]
 ) -> SuppressionRule | None:
+    ecosystem, name = node_identity(node.ecosystem, node.name, node.purl)
     for rule in rules:
         if rule.exempts_licenses and rule.matches_package(
-            node.name, node.ecosystem, node.version
+            name, ecosystem, node.version
         ):
             return rule
     return None
 
 
 class _Collector:
-    """Accumulates kept items and suppression records in a single pass."""
+    """Accumulates kept items and suppression records in a single pass.
+
+    Products match a finding's graph node by its canonical purl identity, so
+    ``pkg:golang/golang.org/x/text`` also selects an SPDX node named ``text``.
+    """
 
     def __init__(
         self, analysis: AnalyzeResponse, rules: Sequence[SuppressionRule]
@@ -312,11 +322,26 @@ class _Collector:
         self.analysis = analysis
         self.rules = rules
         self.applied: list[AppliedSuppression] = []
+        self.nodes_by_id: Mapping[str, DependencyNode] = {
+            node.id: node for node in analysis.nodes
+        }
+
+    def _identity(
+        self, node_id: str | None, ecosystem: str, name: str
+    ) -> PackageIdentity:
+        node = self.nodes_by_id.get(node_id or "")
+        purl = node.purl if node is not None else None
+        return node_identity(ecosystem, name, purl)
+
+    def _version(self, node_id: str | None) -> str | None:
+        node = self.nodes_by_id.get(node_id or "")
+        return node.version if node is not None else None
 
     def vulnerabilities(self) -> tuple[VulnerabilityFinding, ...]:
         kept: list[VulnerabilityFinding] = []
         for item in self.analysis.vulnerabilities:
-            rule = _vulnerability_rule(item, self.rules)
+            identity = self._identity(item.node_id, item.ecosystem, item.package_name)
+            rule = _vulnerability_rule(item, self.rules, identity)
             if rule is None:
                 kept.append(item)
                 continue
@@ -331,10 +356,13 @@ class _Collector:
         return tuple(kept)
 
     def findings(self) -> tuple[SecurityFinding, ...]:
-        versions = {node.id: node.version for node in self.analysis.nodes}
         kept: list[SecurityFinding] = []
         for finding in self.analysis.findings:
-            rule = _finding_rule(finding, self.rules, versions)
+            identity = self._identity(
+                finding.node_id, finding.ecosystem, finding.package
+            )
+            version = self._version(finding.node_id)
+            rule = _finding_rule(finding, self.rules, identity, version)
             if rule is None:
                 kept.append(finding)
                 continue

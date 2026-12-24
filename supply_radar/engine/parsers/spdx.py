@@ -27,6 +27,7 @@ from supply_radar.engine.parsers.cyclonedx import (
     ecosystem_from_purl,
     is_pinned_version,
 )
+from supply_radar.engine.purl import canonical_purl
 
 _DOCUMENT = "SPDXRef-DOCUMENT"
 _UNKNOWN = frozenset({"NOASSERTION", "NONE"})
@@ -134,7 +135,7 @@ def package_record(
         pinned=is_pinned_version(version, purl),
         tag=version if ecosystem in _CONTAINER_ECOSYSTEMS else None,
         source=_known(package.get("downloadLocation")),
-        purl=purl,
+        purl=canonical_purl(ecosystem, name, version, purl),
         scope=scopes.get(spdx_id),
     )
 

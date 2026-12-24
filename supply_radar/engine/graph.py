@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from supply_radar.engine.models import ParsedGraph
+from supply_radar.engine.purl import canonical_purl
 from supply_radar.schemas import (
     AnalyzeResponse,
     CriticalHub,
@@ -156,7 +157,7 @@ def _build_node(
         license=record.license,
         pinned=record.pinned,
         tag=record.tag,
-        purl=record.purl,
+        purl=canonical_purl(record.ecosystem, record.name, record.version, record.purl),
         source=record.source,
         scope=record.scope,
         dependency_scope=record.classified_scope(parsed.input_format),

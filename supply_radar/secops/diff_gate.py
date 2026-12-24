@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from supply_radar.engine.diff import finding_key, package_key, vulnerability_key
+from supply_radar.engine.diff import finding_key, node_key, vulnerability_key
 from supply_radar.schemas import (
     AnalyzeResponse,
     DependencyNode,
@@ -38,7 +38,7 @@ class NewOnlyView:
 
 
 def _license_identity(node: DependencyNode) -> tuple[str, str, str | None]:
-    return (*package_key(node.ecosystem, node.name), node.license)
+    return (*node_key(node), node.license)
 
 
 def new_vulnerabilities(

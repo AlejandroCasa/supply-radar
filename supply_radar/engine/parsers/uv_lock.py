@@ -14,6 +14,7 @@ from supply_radar.engine.models import (
     SupplyParseError,
 )
 from supply_radar.engine.parsers._common import direct_source_url, optional_str
+from supply_radar.engine.purl import purl_for
 
 _ECOSYSTEM = "pypi"
 _ROOT_SOURCE_KEYS = ("editable", "virtual")
@@ -120,7 +121,7 @@ def _with_signals(record: PackageRecord, entry: dict[str, Any]) -> PackageRecord
 def _to_record(entry: dict[str, Any]) -> PackageRecord:
     name = str(entry["name"])
     version = optional_str(entry.get("version"))
-    purl = f"pkg:pypi/{normalize_name(name)}@{version}" if version else None
+    purl = purl_for(_ECOSYSTEM, name, version)
     return _with_signals(_base_record(entry, name, version, purl), entry)
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 
+from supply_radar.engine.purl import identity_key, node_identity
 from supply_radar.schemas import (
     AnalyzeResponse,
     BlastRadiusDelta,
@@ -19,10 +20,12 @@ from supply_radar.schemas import (
     SecurityFinding,
     SupplyDiffResponse,
     VersionChange,
+    VersionDirection,
     VulnerabilityFinding,
 )
 from supply_radar.secops.audit import sort_findings
 from supply_radar.secops.licenses import classify_license, strictest
+from supply_radar.secops.versions import VersionKey, parse_version
 
 PackageKey = tuple[str, str]
 NON_PERMISSIVE: frozenset[LicenseCategory] = frozenset(
@@ -62,8 +65,18 @@ class PackageView:
 
 
 def package_key(ecosystem: str, name: str) -> PackageKey:
-    """Return the version-independent identity of a package."""
-    return (ecosystem.lower(), name.lower())
+    """Return the version-independent canonical identity of a package.
+
+    Ecosystem spellings (``golang``/``go``) and ecosystem name rules (PEP 503
+    for PyPI, Docker Hub defaults for OCI) are normalized, so the same package
+    matches across lockfiles, SBOMs, and advisories.
+    """
+    return identity_key(ecosystem, name)
+
+
+def node_key(node: DependencyNode) -> PackageKey:
+    """Canonical identity of a graph node, derived from its ``purl`` first."""
+    return node_identity(node.ecosystem, node.name, node.purl)
 
 
 def _dependencies(response: AnalyzeResponse) -> list[DependencyNode]:
@@ -72,10 +85,10 @@ def _dependencies(response: AnalyzeResponse) -> list[DependencyNode]:
 
 
 def package_views(response: AnalyzeResponse) -> dict[PackageKey, PackageView]:
-    """Group the non-root nodes of ``response`` by package identity."""
+    """Group the non-root nodes of ``response`` by canonical package identity."""
     grouped: dict[PackageKey, list[DependencyNode]] = {}
     for node in _dependencies(response):
-        grouped.setdefault(package_key(node.ecosystem, node.name), []).append(node)
+        grouped.setdefault(node_key(node), []).append(node)
     return {key: _view(nodes) for key, nodes in grouped.items()}
 
 
@@ -101,6 +114,48 @@ def _package_change(view: PackageView) -> PackageChange:
     )
 
 
+def _version_keys(ecosystem: str, versions: Iterable[str]) -> list[VersionKey] | None:
+    keys = [parse_version(ecosystem, version) for version in versions]
+    parsed = [key for key in keys if key is not None]
+    if not parsed or len(parsed) != len(keys):
+        return None
+    return sorted(parsed)
+
+
+def version_direction(
+    ecosystem: str, base: Sequence[str], head: Sequence[str]
+) -> VersionDirection:
+    """Classify a version move using the ecosystem's ordering.
+
+    The lowest and highest resolved versions are compared on both sides:
+    every move up is an ``upgrade``, every move down a ``downgrade``, moves
+    both ways are ``mixed``, and unorderable versions are ``unknown``.
+    """
+    base_keys = _version_keys(ecosystem, base)
+    head_keys = _version_keys(ecosystem, head)
+    if base_keys is None or head_keys is None:
+        return "unknown"
+    pairs = ((base_keys[0], head_keys[0]), (base_keys[-1], head_keys[-1]))
+    up = any(new > old for old, new in pairs)
+    down = any(new < old for old, new in pairs)
+    if up and down:
+        return "mixed"
+    if up or down:
+        return "upgrade" if up else "downgrade"
+    return "unknown"
+
+
+def same_versions(ecosystem: str, base: Sequence[str], head: Sequence[str]) -> bool:
+    """Ecosystem-aware set equality (``1.0`` == ``1.0.0`` in PyPI)."""
+    if tuple(base) == tuple(head):
+        return True
+    base_keys = _version_keys(ecosystem, base)
+    head_keys = _version_keys(ecosystem, head)
+    if base_keys is None or head_keys is None:
+        return False
+    return set(base_keys) == set(head_keys)
+
+
 def _version_change(base: PackageView, head: PackageView) -> VersionChange:
     return VersionChange(
         name=head.name,
@@ -108,6 +163,7 @@ def _version_change(base: PackageView, head: PackageView) -> VersionChange:
         base_versions=base.versions,
         head_versions=head.versions,
         direct=head.direct,
+        direction=version_direction(head.ecosystem, base.versions, head.versions),
     )
 
 
@@ -124,7 +180,7 @@ def _version_changes(
     return tuple(
         _version_change(base[key], head[key])
         for key in shared
-        if base[key].versions != head[key].versions
+        if not same_versions(key[0], base[key].versions, head[key].versions)
     )
 
 

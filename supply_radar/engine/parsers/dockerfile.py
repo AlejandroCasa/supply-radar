@@ -19,6 +19,7 @@ from supply_radar.engine.models import (
     SupplyParseError,
 )
 from supply_radar.engine.parsers.installers import packages_from_command
+from supply_radar.engine.purl import oci_purl
 
 _VARIABLE = re.compile(r"\$\{(\w+)(?::-([^}]*))?\}|\$(\w+)")
 _SCRATCH = "scratch"
@@ -132,7 +133,7 @@ def image_record(reference: str) -> PackageRecord:
         pinned=image.digest is not None and "$" not in reference,
         tag=tag,
         source=reference,
-        purl=f"pkg:docker/{image.name}@{tag or image.digest}",
+        purl=oci_purl(image.name, tag, image.digest),
     )
 
 
