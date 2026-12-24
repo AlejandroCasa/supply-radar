@@ -20,9 +20,13 @@ from supply_radar.schemas import (
     LicenseCategory,
     SecurityFinding,
 )
+from supply_radar.secops.diff_gate import new_only_view
 from supply_radar.secops.licenses import classify_license
 
 SLOPSQUAT_CATEGORIES: frozenset[str] = frozenset({"ai_slopsquatting", "typosquatting"})
+TTL_CATEGORIES: frozenset[str] = frozenset({"expired_suppression"})
+NEW_RISK_SEVERITIES: frozenset[str] = frozenset({"critical", "high", "medium"})
+NEW_RISK_EXCLUDED_CATEGORIES: frozenset[str] = TTL_CATEGORIES | {"license_risk"}
 LICENSE_CATEGORIES: frozenset[str] = frozenset(get_args(LicenseCategory))
 
 
@@ -33,6 +37,8 @@ class GateConfig:
     max_risk_score: int | None = None
     fail_on_slopsquat: bool = False
     deny_licenses: tuple[str, ...] = ()
+    fail_on_new_only: bool = False
+    enforce_suppression_ttl: bool = False
 
 
 def parse_deny_licenses(values: Iterable[str]) -> tuple[str, ...]:
@@ -76,17 +82,72 @@ def _license_violation(node: DependencyNode, terms: tuple[str, ...]) -> str | No
     return None
 
 
-def check_risk_score(analysis: AnalyzeResponse, maximum: int) -> GateCheck:
-    """Fail when the blast-radius score exceeds ``maximum``."""
+def check_risk_score(
+    analysis: AnalyzeResponse, maximum: int, baseline_score: int | None = None
+) -> GateCheck:
+    """Fail when the blast-radius score exceeds ``maximum``.
+
+    With a ``baseline_score`` (``--fail-on-new-only``) a score above
+    ``maximum`` only fails when it also regressed above the baseline.
+    """
     score = analysis.summary.blast_radius_score
-    passed = score <= maximum
-    violations = () if passed else (f"Blast radius score {score} > {maximum}",)
+    passed = score <= maximum or (
+        baseline_score is not None and score <= baseline_score
+    )
+    threshold = f"<= {maximum}"
+    message = f"Blast radius score {score} > {maximum}"
+    if baseline_score is not None:
+        threshold += f" or <= baseline {baseline_score}"
+        message += f" and regressed above baseline {baseline_score}"
+    violations = () if passed else (message,)
     return GateCheck(
         name="max_risk_score",
         passed=passed,
-        threshold=f"<= {maximum}",
+        threshold=threshold,
         observed=str(score),
         violations=violations,
+    )
+
+
+def _new_risk_violations(analysis: AnalyzeResponse) -> tuple[str, ...]:
+    vulns = (
+        f"{v.advisory_id} in {v.package_name}@{v.installed_version or 'unknown'}"
+        for v in analysis.vulnerabilities
+    )
+    findings = (
+        f"{f.package} ({f.category}/{f.signal}, {f.severity})"
+        for f in analysis.findings
+        if f.severity in NEW_RISK_SEVERITIES
+        and f.category not in NEW_RISK_EXCLUDED_CATEGORIES
+    )
+    return (*vulns, *findings)
+
+
+def check_new_risk(analysis: AnalyzeResponse) -> GateCheck:
+    """Fail on any new unsuppressed CVE or medium+ finding (``new_only`` mode).
+
+    License policy stays with ``--deny-licenses`` and TTLs with the
+    ``expired_suppressions`` gate, so neither is double-counted here.
+    """
+    violations = _new_risk_violations(analysis)
+    return GateCheck(
+        name="new_risk",
+        passed=not violations,
+        threshold="0 new unsuppressed CVEs / medium+ findings vs baseline",
+        observed=str(len(violations)),
+        violations=violations,
+    )
+
+
+def check_expired_suppressions(analysis: AnalyzeResponse) -> GateCheck:
+    """Fail closed on every suppression whose ``expires`` TTL has elapsed."""
+    expired = [f for f in analysis.findings if f.category in TTL_CATEGORIES]
+    return GateCheck(
+        name="expired_suppressions",
+        passed=not expired,
+        threshold="0 expired suppressions",
+        observed=str(len(expired)),
+        violations=tuple(f.title for f in expired),
     )
 
 
@@ -122,16 +183,49 @@ def check_licenses(analysis: AnalyzeResponse, terms: tuple[str, ...]) -> GateChe
     )
 
 
-def evaluate_gates(analysis: AnalyzeResponse, config: GateConfig) -> GateReport:
-    """Evaluate every configured gate in a stable order."""
+def _configured_checks(
+    analysis: AnalyzeResponse, config: GateConfig, baseline_score: int | None
+) -> list[GateCheck]:
     checks: list[GateCheck] = []
     if config.max_risk_score is not None:
-        checks.append(check_risk_score(analysis, config.max_risk_score))
+        checks.append(check_risk_score(analysis, config.max_risk_score, baseline_score))
     if config.fail_on_slopsquat:
         checks.append(check_slopsquat(analysis))
     if config.deny_licenses:
         checks.append(check_licenses(analysis, config.deny_licenses))
+    if baseline_score is not None:
+        checks.append(check_new_risk(analysis))
+    if config.enforce_suppression_ttl:
+        checks.append(check_expired_suppressions(analysis))
+    return checks
+
+
+def evaluate_gates(
+    analysis: AnalyzeResponse,
+    config: GateConfig,
+    baseline: AnalyzeResponse | None = None,
+) -> GateReport:
+    """Evaluate every configured gate in a stable order.
+
+    ``analysis`` should already exclude suppressed risk. With
+    ``config.fail_on_new_only`` and a ``baseline`` every gate only sees risk
+    absent from the baseline, and the ``new_risk`` gate is added.
+    """
+    excluded = 0
+    baseline_score: int | None = None
+    if config.fail_on_new_only and baseline is not None:
+        view = new_only_view(analysis, baseline)
+        analysis, baseline_score, excluded = (
+            view.analysis,
+            view.baseline_score,
+            view.excluded,
+        )
+    checks = _configured_checks(analysis, config, baseline_score)
     passed = all(check.passed for check in checks)
     return GateReport(
-        verdict="pass" if passed else "fail", passed=passed, checks=tuple(checks)
+        verdict="pass" if passed else "fail",
+        passed=passed,
+        checks=tuple(checks),
+        mode="full" if baseline_score is None else "new_only",
+        baseline_excluded=excluded,
     )

@@ -35,6 +35,7 @@ _CATEGORY_RANK = {
     "license_risk": 3,
     "lockfile_signal": 4,
     "registry_verification": 5,
+    "expired_suppression": 6,
 }
 
 

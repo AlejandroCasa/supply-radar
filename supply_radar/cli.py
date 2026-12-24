@@ -6,6 +6,16 @@ offline, evaluates opt-in CI gates, and emits text/JSON/SARIF/Markdown output.
 ``SUPPLY_TRUSTED_CATALOG``) swap in local custom catalogs; ``check`` never
 touches the network.
 
+Risk suppressions: ``--ignore-file`` (default: ``./.supply-radar-ignore.yaml``
+when present) and ``--vex`` (OpenVEX v0.2.0 JSON) load TTL-bound suppressions
+that require a ``justification`` and an ``expires`` date. Active suppressions
+hide matching risk from CI gates while staying visible in every output;
+expired ones fail the ``expired_suppressions`` gate; malformed ones exit ``2``.
+``--as-of`` pins the TTL evaluation instant for reproducible runs.
+
+Differential PR gate: ``--fail-on-new-only --base <lockfile|check-json>`` gates
+only risk absent from the baseline, so legacy debt does not block a PR.
+
 ``supply-radar catalog sync`` is the explicit, opt-in way to refresh those local
 catalogs from an HTTPS (SSRF-guarded) or ``file://`` source. It is never run
 implicitly.
@@ -23,8 +33,11 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from pydantic import ValidationError
 
 from supply_radar import __version__, mcp_stdio
 from supply_radar.config import get_settings
@@ -38,6 +51,7 @@ from supply_radar.schemas import (
     GateReport,
     ImportStatus,
     SupplyDiffResponse,
+    SuppressionReport,
 )
 from supply_radar.secops.audit import (
     DEFAULT_CATALOGS,
@@ -52,6 +66,13 @@ from supply_radar.secops.import_reachability import (
     scan_source_dir,
 )
 from supply_radar.secops.lockfile_signals import signal_summary
+from supply_radar.secops.suppressions import (
+    DEFAULT_IGNORE_FILE,
+    SuppressionError,
+    SuppressionOutcome,
+    apply_suppressions,
+    load_suppressions,
+)
 
 if TYPE_CHECKING:
     from supply_radar.secops.catalog_sync import SyncReport
@@ -80,11 +101,26 @@ class CheckResult:
     gate_report: GateReport
     artifact_uri: str
     diff: SupplyDiffResponse | None
+    suppressions: SuppressionReport | None = None
 
 
 # --------------------------------------------------------------------------- #
 # Argument parsing
 # --------------------------------------------------------------------------- #
+
+
+def as_of_instant(value: str) -> datetime:
+    """argparse type for ``--as-of`` (ISO-8601 date or datetime; naive -> UTC)."""
+    text = value.strip()
+    try:
+        if len(text) == 10:
+            return datetime.combine(date.fromisoformat(text), datetime.min.time(), UTC)
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"invalid ISO-8601 date/datetime: '{value}'"
+        ) from None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def risk_score(value: str) -> int:
@@ -163,6 +199,42 @@ def _add_check_parser(
         help="Opt-in NETWORK check: confirm each locked PyPI/npm package and "
         "version exists (not yanked/unpublished) on its public registry over "
         "HTTPS. Off by default; check is otherwise fully offline.",
+    )
+    _add_suppression_arguments(check)
+
+
+def _add_suppression_arguments(check: argparse.ArgumentParser) -> None:
+    check.add_argument(
+        "--ignore-file",
+        action="append",
+        default=[],
+        type=Path,
+        metavar="PATH",
+        help="TTL-bound suppressions YAML (repeatable; each entry needs "
+        f"'justification' and 'expires'). Default: ./{DEFAULT_IGNORE_FILE} "
+        "when it exists.",
+    )
+    check.add_argument(
+        "--vex",
+        action="append",
+        default=[],
+        type=Path,
+        metavar="PATH",
+        help="OpenVEX v0.2.0 JSON document (repeatable); not_affected/fixed "
+        "statements need a justification and an 'expires' TTL.",
+    )
+    check.add_argument(
+        "--as-of",
+        type=as_of_instant,
+        metavar="ISO-8601",
+        help="Evaluate suppression TTLs at this instant (default: now, UTC).",
+    )
+    check.add_argument(
+        "--fail-on-new-only",
+        action="store_true",
+        help="With --base, gate only risk absent from the baseline (new CVEs, "
+        "findings, license drift, score regressions, expired suppressions). "
+        "--base may also be a 'check --output json' document.",
     )
 
 
@@ -348,13 +420,69 @@ def artifact_uri(path: Path) -> str:
         return path.as_posix()
 
 
-def gate_config(args: argparse.Namespace) -> GateConfig:
+def gate_config(args: argparse.Namespace, enforce_ttl: bool = False) -> GateConfig:
     """Translate parsed ``check`` arguments into a :class:`GateConfig`."""
     return GateConfig(
         max_risk_score=args.max_risk_score,
         fail_on_slopsquat=args.fail_on_slopsquat,
         deny_licenses=parse_deny_licenses(args.deny_licenses),
+        fail_on_new_only=bool(getattr(args, "fail_on_new_only", False)),
+        enforce_suppression_ttl=enforce_ttl,
     )
+
+
+def suppression_paths(args: argparse.Namespace) -> list[Path]:
+    """Explicit ``--ignore-file``/``--vex`` paths, else the auto-detected file."""
+    ignore_files: list[Path] = list(getattr(args, "ignore_file", []))
+    if not ignore_files:
+        default = Path(DEFAULT_IGNORE_FILE)
+        ignore_files = [default] if default.is_file() else []
+    return [*ignore_files, *getattr(args, "vex", [])]
+
+
+def apply_check_suppressions(
+    args: argparse.Namespace, analysis: AnalyzeResponse
+) -> SuppressionOutcome | None:
+    """Load and apply suppressions (``None`` when no suppression file is used)."""
+    paths = suppression_paths(args)
+    if not paths:
+        return None
+    as_of = getattr(args, "as_of", None) or datetime.now(UTC)
+    try:
+        return apply_suppressions(analysis, load_suppressions(paths), as_of)
+    except SuppressionError as exc:
+        raise CheckInputError(f"invalid suppression: {exc}") from exc
+
+
+def baseline_snapshot(content: str, path: Path) -> AnalyzeResponse | None:
+    """Decode a ``check --output json`` baseline (``None`` for other inputs)."""
+    try:
+        document = json.loads(content)
+    except ValueError:
+        return None
+    if not isinstance(document, dict) or "analysis" not in document:
+        return None
+    if document.get("tool", {}).get("name") != "SupplyRadar":
+        return None
+    try:
+        snapshot = AnalyzeResponse.model_validate(document["analysis"])
+    except ValidationError as exc:
+        raise CheckInputError(f"{path}: invalid SupplyRadar snapshot: {exc}") from exc
+    live = tuple(f for f in snapshot.findings if f.category != "expired_suppression")
+    return snapshot.model_copy(update={"findings": live})
+
+
+def load_baseline(
+    path: Path,
+    input_format: InputFormat | None,
+    catalogs: AuditCatalogs,
+    source_imports: SourceImports | None,
+) -> AnalyzeResponse:
+    """Load ``--base`` as a SupplyRadar JSON snapshot or analyze it as an input."""
+    snapshot = baseline_snapshot(_read_input(path), path)
+    if snapshot is not None:
+        return snapshot
+    return load_analysis(path, input_format, catalogs, source_imports)
 
 
 def _optional_path(flag: Path | None, env_value: str | None) -> Path | None:
@@ -389,7 +517,14 @@ def verify_registry_if_requested(
 
 
 def run_check(args: argparse.Namespace) -> CheckResult:
-    """Analyze the target (and optional base) and evaluate the configured gates."""
+    """Analyze the target (and optional base) and evaluate the configured gates.
+
+    Gates see the suppression-filtered analysis (and, with
+    ``--fail-on-new-only``, only risk new versus the base); outputs keep the
+    full audited analysis plus the suppression report.
+    """
+    if getattr(args, "fail_on_new_only", False) and args.base is None:
+        raise CheckInputError("--fail-on-new-only requires --base")
     input_format = _input_format(args.format)
     catalogs = load_check_catalogs(args)
     source_imports = load_source_imports(getattr(args, "source_dir", None))
@@ -397,15 +532,20 @@ def run_check(args: argparse.Namespace) -> CheckResult:
     analysis = verify_registry_if_requested(
         analysis, bool(getattr(args, "verify_registry", False))
     )
-    diff = None
+    outcome = apply_check_suppressions(args, analysis)
+    base = None
     if args.base is not None:
-        base = load_analysis(args.base, input_format, catalogs, source_imports)
-        diff = diff_analyses(base, analysis)
+        base = load_baseline(args.base, input_format, catalogs, source_imports)
+    effective = analysis if outcome is None else outcome.effective
+    gate_report = evaluate_gates(
+        effective, gate_config(args, outcome is not None), base
+    )
     return CheckResult(
-        analysis=analysis,
-        gate_report=evaluate_gates(analysis, gate_config(args)),
+        analysis=analysis if outcome is None else outcome.audited,
+        gate_report=gate_report,
         artifact_uri=artifact_uri(args.target),
-        diff=diff,
+        diff=None if base is None else diff_analyses(base, analysis),
+        suppressions=None if outcome is None else outcome.report,
     )
 
 
@@ -416,25 +556,35 @@ def run_check(args: argparse.Namespace) -> CheckResult:
 
 def render_sarif(result: CheckResult) -> str:
     """Render a check result as SARIF 2.1.0 JSON."""
-    return to_sarif_json(result.analysis, result.artifact_uri, result.diff)
+    return to_sarif_json(
+        result.analysis, result.artifact_uri, result.diff, result.suppressions
+    )
 
 
 def render_brief(result: CheckResult) -> str:
     """Render a check result as the Markdown + SVG PR brief."""
     return render_pr_brief(
-        result.analysis, result.gate_report, result.artifact_uri, result.diff
+        result.analysis,
+        result.gate_report,
+        result.artifact_uri,
+        result.diff,
+        result.suppressions,
     )
 
 
 def render_json(result: CheckResult) -> str:
     """Render a check result as a single stable JSON document."""
     diff = None if result.diff is None else result.diff.model_dump(mode="json")
+    suppressions = result.suppressions
     document = {
         "tool": {"name": "SupplyRadar", "version": __version__},
         "artifact_uri": result.artifact_uri,
         "gates": result.gate_report.model_dump(mode="json"),
         "analysis": result.analysis.model_dump(mode="json"),
         "diff": diff,
+        "suppressions": None
+        if suppressions is None
+        else suppressions.model_dump(mode="json"),
     }
     return json.dumps(document, indent=2) + "\n"
 
@@ -449,10 +599,35 @@ def _diff_line(diff: SupplyDiffResponse) -> str:
     )
 
 
+def suppression_lines(report: SuppressionReport) -> list[str]:
+    """Summarize suppressions: counts, expired TTLs, and the audit trail."""
+    lines = [
+        f"Suppressions: {len(report.suppressed)} suppressed by "
+        f"{report.active_rules}/{report.total_rules} active rule(s), "
+        f"{len(report.expired)} expired, {len(report.unused_rules)} unused "
+        f"(as of {report.as_of})"
+    ]
+    lines.extend(
+        f"  - EXPIRED {item.rule_id} on {item.expires}: {item.justification}"
+        for item in report.expired
+    )
+    lines.extend(
+        f"  - suppressed {item.target_kind} {item.target_id} ({item.package}) by "
+        f"{item.rule_id} until {item.expires}"
+        for item in report.suppressed
+    )
+    return lines
+
+
 def _gate_lines(report: GateReport) -> list[str]:
-    if not report.checks:
-        return ["Gates: none configured"]
     lines: list[str] = []
+    if report.mode == "new_only":
+        lines.append(
+            "Gate mode: new-only vs base "
+            f"({report.baseline_excluded} pre-existing CVEs/findings excluded)"
+        )
+    if not report.checks:
+        return [*lines, "Gates: none configured"]
     for check in report.checks:
         status = "PASS" if check.passed else "FAIL"
         lines.append(
@@ -525,6 +700,8 @@ def render_text(result: CheckResult) -> str:
             lines.append(extra)
     if result.diff is not None:
         lines.append(_diff_line(result.diff))
+    if result.suppressions is not None:
+        lines.extend(suppression_lines(result.suppressions))
     lines.extend(_gate_lines(result.gate_report))
     lines.append(f"Verdict: {result.gate_report.verdict.upper()}")
     return "\n".join(lines) + "\n"

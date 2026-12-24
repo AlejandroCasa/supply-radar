@@ -16,9 +16,11 @@ from supply_radar import __version__
 from supply_radar.engine.diff import finding_key, vulnerability_key
 from supply_radar.schemas import (
     AnalyzeResponse,
+    AppliedSuppression,
     SecurityFinding,
     Severity,
     SupplyDiffResponse,
+    SuppressionReport,
     VulnerabilityFinding,
 )
 
@@ -52,6 +54,7 @@ _CATEGORY_LABELS: dict[str, str] = {
     "license_risk": "License compliance risk",
     "lockfile_signal": "Hard lockfile supply-chain signal",
     "registry_verification": "Registry verification mismatch",
+    "expired_suppression": "Expired risk suppression (TTL elapsed)",
 }
 # Categories produced only by explicit opt-in network checks (--verify-registry).
 _ONLINE_CATEGORIES = frozenset({"registry_verification"})
@@ -327,7 +330,49 @@ def _finding_results(
     return results
 
 
-def _run_properties(analysis: AnalyzeResponse, diff: SupplyDiffResponse | None) -> Json:
+SuppressionKey = tuple[str, str, str | None]
+
+
+def sarif_suppression(item: AppliedSuppression) -> Json:
+    """Map an applied suppression onto a SARIF 2.1.0 ``suppression`` object."""
+    return {
+        "kind": "external",
+        "status": "accepted",
+        "justification": item.justification,
+        "properties": _compact(
+            {
+                "ruleId": item.rule_id,
+                "source": item.source,
+                "origin": item.origin,
+                "expires": item.expires,
+                "vexStatus": item.status,
+            }
+        ),
+    }
+
+
+def _suppression_index(report: SuppressionReport | None) -> dict[SuppressionKey, Json]:
+    if report is None:
+        return {}
+    return {
+        (item.target_kind, item.target_id, item.node_id): sarif_suppression(item)
+        for item in report.suppressed
+    }
+
+
+def _attach_suppressions(
+    keys: list[SuppressionKey], results: list[Json], index: dict[SuppressionKey, Json]
+) -> None:
+    for key, result in zip(keys, results, strict=True):
+        if key in index:
+            result["suppressions"] = [index[key]]
+
+
+def _run_properties(
+    analysis: AnalyzeResponse,
+    diff: SupplyDiffResponse | None,
+    suppressions: SuppressionReport | None,
+) -> Json:
     properties: Json = {
         "input_format": analysis.input_format.value,
         "blast_radius_score": analysis.summary.blast_radius_score,
@@ -336,6 +381,10 @@ def _run_properties(analysis: AnalyzeResponse, diff: SupplyDiffResponse | None) 
     if diff is not None:
         properties["diff_verdict"] = diff.blast_radius_delta.verdict
         properties["score_delta"] = diff.blast_radius_delta.score_delta
+    if suppressions is not None:
+        properties["suppressed_count"] = len(suppressions.suppressed)
+        properties["expired_suppression_count"] = len(suppressions.expired)
+        properties["suppressions_as_of"] = suppressions.as_of
     return properties
 
 
@@ -343,13 +392,30 @@ def to_sarif(
     analysis: AnalyzeResponse,
     artifact_uri: str,
     diff: SupplyDiffResponse | None = None,
+    suppressions: SuppressionReport | None = None,
 ) -> dict[str, Any]:
-    """Convert an analysis (and optional PR diff) into a SARIF 2.1.0 log."""
+    """Convert an analysis (optional PR diff and suppressions) into SARIF 2.1.0.
+
+    Suppressed results stay in the log (auditable) with a SARIF ``suppressions``
+    entry carrying the justification, rule id, source, and ``expires`` TTL.
+    """
     uri = _posix(artifact_uri)
     rules = build_rules(analysis)
     rule_index = {rule["id"]: index for index, rule in enumerate(rules)}
+    index = _suppression_index(suppressions)
     results = _vulnerability_results(analysis, uri, rule_index, diff)
-    results.extend(_finding_results(analysis, uri, rule_index, diff))
+    _attach_suppressions(
+        [("vulnerability", v.advisory_id, v.node_id) for v in analysis.vulnerabilities],
+        results,
+        index,
+    )
+    finding_results = _finding_results(analysis, uri, rule_index, diff)
+    _attach_suppressions(
+        [("finding", f.id, f.node_id) for f in analysis.findings],
+        finding_results,
+        index,
+    )
+    results.extend(finding_results)
     driver: Json = {
         "name": TOOL_NAME,
         "semanticVersion": __version__,
@@ -360,7 +426,7 @@ def to_sarif(
         "tool": {"driver": driver},
         "artifacts": [{"location": {"uri": uri}}],
         "results": results,
-        "properties": _run_properties(analysis, diff),
+        "properties": _run_properties(analysis, diff, suppressions),
     }
     return {"$schema": SARIF_SCHEMA, "version": SARIF_VERSION, "runs": [run]}
 
@@ -369,6 +435,8 @@ def to_sarif_json(
     analysis: AnalyzeResponse,
     artifact_uri: str,
     diff: SupplyDiffResponse | None = None,
+    suppressions: SuppressionReport | None = None,
 ) -> str:
     """Serialize :func:`to_sarif` as stable, indented JSON with a trailing newline."""
-    return json.dumps(to_sarif(analysis, artifact_uri, diff), indent=2) + "\n"
+    log = to_sarif(analysis, artifact_uri, diff, suppressions)
+    return json.dumps(log, indent=2) + "\n"

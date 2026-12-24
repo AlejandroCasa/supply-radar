@@ -16,6 +16,8 @@ from collections.abc import Iterable, Sequence
 from supply_radar import __version__
 from supply_radar.schemas import (
     AnalyzeResponse,
+    AppliedSuppression,
+    ExpiredSuppression,
     GateCheck,
     GateReport,
     LicenseBreakdown,
@@ -24,6 +26,7 @@ from supply_radar.schemas import (
     SecurityFinding,
     Severity,
     SupplyDiffResponse,
+    SuppressionReport,
     VulnerabilityFinding,
 )
 
@@ -276,12 +279,61 @@ def _gate_row(check: GateCheck) -> list[str]:
     ]
 
 
+def _gate_mode_note(gate_report: GateReport) -> list[str]:
+    if gate_report.mode != "new_only":
+        return []
+    return [
+        "_Differential gate (`--fail-on-new-only`): only risk absent from the base "
+        f"is gated; {gate_report.baseline_excluded} pre-existing CVE(s)/finding(s) "
+        "excluded._",
+        "",
+    ]
+
+
 def _gate_section(gate_report: GateReport) -> list[str]:
-    lines = ["### CI Gates", ""]
+    lines = ["### CI Gates", "", *_gate_mode_note(gate_report)]
     if not gate_report.checks:
         return [*lines, "_No CI gates configured; reporting only._"]
     headers = ("Gate", "Status", "Threshold", "Observed", "Violations")
     return [*lines, *_table(headers, [_gate_row(c) for c in gate_report.checks])]
+
+
+def _suppressed_row(item: AppliedSuppression) -> list[str]:
+    return [
+        _code(item.rule_id),
+        _cell(item.target_kind),
+        _code(item.target_id),
+        _code(item.package),
+        _cell(item.justification),
+        _cell(item.expires),
+    ]
+
+
+def _expired_row(item: ExpiredSuppression) -> list[str]:
+    return [
+        _code(item.rule_id),
+        _cell(item.source),
+        _cell(item.justification),
+        f"**{_cell(item.expires)}**",
+    ]
+
+
+def _suppression_section(report: SuppressionReport) -> list[str]:
+    lines = [
+        "### Risk Suppressions",
+        "",
+        f"{len(report.suppressed)} item(s) suppressed by {report.active_rules} "
+        f"active rule(s); {len(report.expired)} expired (as of {_cell(report.as_of)}).",
+    ]
+    if report.expired:
+        expired_headers = ("Expired rule", "Source", "Justification", "Expired")
+        rows = [_expired_row(item) for item in report.expired]
+        lines.extend(["", *_table(expired_headers, rows)])
+    if report.suppressed:
+        headers = ("Rule", "Kind", "Target", "Package", "Justification", "Expires")
+        body = _table(headers, [_suppressed_row(i) for i in report.suppressed])
+        lines.extend(["", *_details("Suppressed items (audit trail)", body)])
+    return lines
 
 
 def _path_text(item: VulnerabilityFinding) -> str:
@@ -508,6 +560,7 @@ def render_pr_brief(
     gate_report: GateReport,
     artifact_uri: str,
     diff: SupplyDiffResponse | None = None,
+    suppressions: SuppressionReport | None = None,
 ) -> str:
     """Render the deterministic Markdown + SVG PR Supply-Chain Brief."""
     sections: list[list[str]] = [
@@ -515,6 +568,10 @@ def render_pr_brief(
         _summary_table(analysis, gate_report),
         [render_summary_svg(analysis, gate_report, artifact_uri)],
         _gate_section(gate_report),
+    ]
+    if suppressions is not None:
+        sections.append(_suppression_section(suppressions))
+    sections += [
         _vulnerability_section(analysis),
         _finding_section(analysis),
         _license_section(analysis.license_breakdown),

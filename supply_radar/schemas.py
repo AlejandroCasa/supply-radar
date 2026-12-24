@@ -142,6 +142,7 @@ FindingCategory = Literal[
     "license_risk",
     "lockfile_signal",
     "registry_verification",
+    "expired_suppression",
 ]
 Severity = Literal["critical", "high", "medium", "low", "info"]
 LicenseCategory = Literal[
@@ -558,8 +559,15 @@ class WhatIfResponse(BaseModel):
 # --------------------------------------------------------------------------- #
 
 
-GateName = Literal["max_risk_score", "fail_on_slopsquat", "deny_licenses"]
+GateName = Literal[
+    "max_risk_score",
+    "fail_on_slopsquat",
+    "deny_licenses",
+    "new_risk",
+    "expired_suppressions",
+]
 GateVerdict = Literal["pass", "fail"]
+GateMode = Literal["full", "new_only"]
 
 
 class GateCheck(BaseModel):
@@ -582,3 +590,71 @@ class GateReport(BaseModel):
     verdict: GateVerdict
     passed: bool
     checks: tuple[GateCheck, ...]
+    mode: GateMode = Field(
+        default="full",
+        description="'new_only' when --fail-on-new-only gates only risk that is "
+        "absent from the --base baseline.",
+    )
+    baseline_excluded: int = Field(
+        default=0,
+        ge=0,
+        description="Pre-existing baseline CVEs/findings excluded from gating in "
+        "'new_only' mode.",
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Risk suppression (OpenVEX / .supply-radar-ignore.yaml) contracts
+# --------------------------------------------------------------------------- #
+
+
+SuppressionSource = Literal["ignore_file", "openvex"]
+SuppressionTarget = Literal["vulnerability", "finding", "license"]
+
+
+class AppliedSuppression(BaseModel):
+    """An active (non-expired) suppression that matched one reported item."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rule_id: str = Field(description="Ignore-file entry id or OpenVEX statement id.")
+    source: SuppressionSource
+    origin: str = Field(description="File the suppression was loaded from.")
+    target_kind: SuppressionTarget
+    target_id: str = Field(description="Advisory id, finding id, or license subject.")
+    package: str
+    ecosystem: str
+    node_id: str | None = None
+    justification: str
+    status: str | None = Field(
+        default=None, description="OpenVEX status ('not_affected' or 'fixed')."
+    )
+    expires: str = Field(description="ISO-8601 UTC instant the suppression ends.")
+
+
+class ExpiredSuppression(BaseModel):
+    """A suppression whose TTL elapsed; it suppresses nothing and fails CI."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rule_id: str
+    source: SuppressionSource
+    origin: str
+    justification: str
+    expires: str
+
+
+class SuppressionReport(BaseModel):
+    """Auditable outcome of applying every loaded suppression rule."""
+
+    model_config = ConfigDict(frozen=True)
+
+    as_of: str = Field(description="ISO-8601 UTC evaluation instant.")
+    origins: tuple[str, ...]
+    total_rules: int = Field(ge=0)
+    active_rules: int = Field(ge=0)
+    suppressed: tuple[AppliedSuppression, ...]
+    expired: tuple[ExpiredSuppression, ...]
+    unused_rules: tuple[str, ...] = Field(
+        description="Active rule ids that matched nothing (stale-suppression hint)."
+    )
