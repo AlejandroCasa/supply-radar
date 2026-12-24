@@ -20,6 +20,7 @@ from supply_radar.engine.models import (
 )
 from supply_radar.engine.parsers._common import (
     add_synthetic_root,
+    direct_source_url,
     link_orphans_to_root,
     load_yaml_mapping,
     mapping,
@@ -32,6 +33,7 @@ _LABEL = "yarn.lock"
 _DEPENDENCY_SECTIONS = ("dependencies", "optionalDependencies")
 _BERRY_MARKER = "__metadata:"
 _WORKSPACE = "@workspace:"
+_FETCHED = ("http://", "https://", "npm:")
 
 
 @dataclass(slots=True)
@@ -182,6 +184,24 @@ def _is_workspace(entry: YarnEntry) -> bool:
     return _WORKSPACE in entry.fields.get("resolution", "")
 
 
+def yarn_source(entry: YarnEntry) -> str:
+    """Classic ``resolved`` URL, or the protocol part of a Berry ``resolution``."""
+    resolved = entry.fields.get("resolved")
+    if resolved:
+        return resolved
+    return split_npm_spec(entry.fields.get("resolution", ""))[1]
+
+
+def yarn_integrity(entry: YarnEntry) -> bool | None:
+    """``integrity`` (classic) / ``checksum`` (Berry) presence for fetched packages."""
+    if entry.fields.get("integrity") or entry.fields.get("checksum"):
+        return True
+    source = yarn_source(entry).lower()
+    if entry.fields.get("linkType") == "soft" or not source.startswith(_FETCHED):
+        return None
+    return False
+
+
 def _record(entry: YarnEntry, name: str) -> PackageRecord:
     if _is_workspace(entry):
         return PackageRecord(
@@ -200,6 +220,8 @@ def _record(entry: YarnEntry, name: str) -> PackageRecord:
         pinned=version is not None,
         source=entry.fields.get("resolved") or entry.fields.get("resolution"),
         purl=npm_purl(name, version),
+        has_integrity=yarn_integrity(entry),
+        direct_url=direct_source_url(yarn_source(entry)),
     )
 
 

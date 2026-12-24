@@ -51,6 +51,7 @@ from supply_radar.secops.import_reachability import (
     SourceScanError,
     scan_source_dir,
 )
+from supply_radar.secops.lockfile_signals import signal_summary
 
 if TYPE_CHECKING:
     from supply_radar.secops.catalog_sync import SyncReport
@@ -155,6 +156,13 @@ def _add_check_parser(
         metavar="PATH",
         help="Scan local Python/JS/TS sources offline (AST/token imports) and tag "
         "findings IMPORTED_IN_PROD / LOCKFILE_ONLY / DEV_ONLY.",
+    )
+    check.add_argument(
+        "--verify-registry",
+        action="store_true",
+        help="Opt-in NETWORK check: confirm each locked PyPI/npm package and "
+        "version exists (not yanked/unpublished) on its public registry over "
+        "HTTPS. Off by default; check is otherwise fully offline.",
     )
 
 
@@ -368,12 +376,27 @@ def load_check_catalogs(args: argparse.Namespace) -> AuditCatalogs:
         raise CheckInputError(f"invalid custom catalog: {exc}") from exc
 
 
+def verify_registry_if_requested(
+    analysis: AnalyzeResponse, enabled: bool
+) -> AnalyzeResponse:
+    """Run the opt-in live registry check only when ``--verify-registry`` is set."""
+    if not enabled:
+        return analysis
+    # Imported lazily: networked verification code is never loaded by default.
+    from supply_radar.secops import registry_verify
+
+    return registry_verify.verify_registry(analysis)
+
+
 def run_check(args: argparse.Namespace) -> CheckResult:
     """Analyze the target (and optional base) and evaluate the configured gates."""
     input_format = _input_format(args.format)
     catalogs = load_check_catalogs(args)
     source_imports = load_source_imports(getattr(args, "source_dir", None))
     analysis = load_analysis(args.target, input_format, catalogs, source_imports)
+    analysis = verify_registry_if_requested(
+        analysis, bool(getattr(args, "verify_registry", False))
+    )
     diff = None
     if args.base is not None:
         base = load_analysis(args.base, input_format, catalogs, source_imports)
@@ -461,6 +484,24 @@ def import_status_line(analysis: AnalyzeResponse) -> str | None:
     )
 
 
+def lockfile_signal_line(analysis: AnalyzeResponse) -> str | None:
+    """Summarize hard lockfile signals (``None`` when none fired)."""
+    summary = signal_summary(analysis.findings)
+    return None if summary is None else f"Lockfile signals: {summary}"
+
+
+def registry_line(analysis: AnalyzeResponse) -> str | None:
+    """Summarize ``--verify-registry`` findings (``None`` when it did not run)."""
+    ran = any(w.startswith("Registry verification:") for w in analysis.warnings)
+    if not ran:
+        return None
+    counts = Counter(
+        f.signal for f in analysis.findings if f.category == "registry_verification"
+    )
+    detail = ", ".join(f"{counts[k]} {k}" for k in sorted(counts)) or "no mismatches"
+    return f"Registry verification: {detail}"
+
+
 def render_text(result: CheckResult) -> str:
     """Render a concise human-readable check summary."""
     analysis = result.analysis
@@ -475,9 +516,13 @@ def render_text(result: CheckResult) -> str:
         f"Vulnerabilities: {len(analysis.vulnerabilities)}  "
         f"Findings: {len(analysis.findings)}",
     ]
-    status_line = import_status_line(analysis)
-    if status_line is not None:
-        lines.append(status_line)
+    for extra in (
+        import_status_line(analysis),
+        lockfile_signal_line(analysis),
+        registry_line(analysis),
+    ):
+        if extra is not None:
+            lines.append(extra)
     if result.diff is not None:
         lines.append(_diff_line(result.diff))
     lines.extend(_gate_lines(result.gate_report))

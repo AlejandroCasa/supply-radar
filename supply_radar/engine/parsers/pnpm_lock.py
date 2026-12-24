@@ -20,6 +20,7 @@ from supply_radar.engine.models import (
     SupplyParseError,
 )
 from supply_radar.engine.parsers._common import (
+    direct_source_url,
     load_yaml_mapping,
     mapping,
     npm_purl,
@@ -36,6 +37,7 @@ _IMPORTER_SECTIONS: tuple[tuple[str, str | None], ...] = (
 _PACKAGE_SECTIONS = ("dependencies", "optionalDependencies")
 _LEGACY_KEY = re.compile(r"^(?P<name>(?:@[^/@]+/)?[^/@]+)/(?P<version>[^/]+)$")
 _LOCAL_PROTOCOLS = ("link:", "workspace:")
+_UNHASHED_TYPES = frozenset({"git", "directory"})
 
 
 def parse_pnpm_lock(content: str) -> ParsedGraph:
@@ -131,12 +133,35 @@ def _node_id(name: str, version: str) -> str:
     return f"npm:{name}@{version}" if version else f"npm:{name}"
 
 
+def pnpm_integrity(resolution: dict[str, Any]) -> bool | None:
+    """``None`` for git/directory/local resolutions, else integrity presence."""
+    if optional_str(resolution.get("integrity")) is not None:
+        return True
+    tarball = optional_str(resolution.get("tarball")) or ""
+    if not resolution or resolution.get("type") in _UNHASHED_TYPES:
+        return None
+    return None if tarball.startswith("file:") else False
+
+
+def pnpm_direct_url(resolution: dict[str, Any]) -> str | None:
+    """Return the git repo or non-registry tarball a resolution points at."""
+    repo = optional_str(resolution.get("repo"))
+    if resolution.get("type") == "git" and repo is not None:
+        commit = optional_str(resolution.get("commit"))
+        url = repo if repo.startswith("git") else f"git+{repo}"
+        return f"{url}#{commit}" if commit else url
+    return direct_source_url(resolution.get("tarball"))
+
+
 def _record(
     key: str, entry: dict[str, Any], scopes: dict[str, str | None]
 ) -> PackageRecord:
     name, version = package_key(key)
     resolution = mapping(entry.get("resolution"))
     return PackageRecord(
+        has_integrity=pnpm_integrity(resolution),
+        direct_url=pnpm_direct_url(resolution),
+        install_scripts=("requiresBuild",) if entry.get("requiresBuild") else (),
         id=_node_id(name, version),
         name=name,
         version=version or None,

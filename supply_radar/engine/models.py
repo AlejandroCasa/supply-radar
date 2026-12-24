@@ -88,6 +88,11 @@ class PackageRecord:
     purl: str | None = None
     scope: str | None = None
     dependency_scope: DependencyScope | None = None
+    # Hard lockfile risk metadata (``None`` / empty when not applicable).
+    has_integrity: bool | None = None
+    direct_url: str | None = None
+    sdist_only: bool = False
+    install_scripts: tuple[str, ...] = ()
 
     def classified_scope(self, input_format: InputFormat) -> DependencyScope:
         """Explicit ``dependency_scope`` or one derived from the raw ``scope``."""

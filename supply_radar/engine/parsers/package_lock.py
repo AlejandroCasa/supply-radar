@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from supply_radar.engine.models import (
@@ -10,13 +11,20 @@ from supply_radar.engine.models import (
     ParsedGraph,
     SupplyParseError,
 )
-from supply_radar.engine.parsers._common import load_json_object, optional_str
+from supply_radar.engine.parsers._common import (
+    direct_source_url,
+    load_json_object,
+    mapping,
+    optional_str,
+)
 
 _ECOSYSTEM = "npm"
 _MODULES = "node_modules/"
 _SUPPORTED_VERSIONS = frozenset({1, 2, 3})
 _DEPENDENCY_FIELDS = ("dependencies", "optionalDependencies", "peerDependencies")
 _ROOT_FIELDS = (*_DEPENDENCY_FIELDS, "devDependencies")
+_LIFECYCLE_SCRIPTS = ("preinstall", "install", "postinstall")
+_REMOTE = ("http://", "https://")
 
 
 def parse_package_lock(content: str) -> ParsedGraph:
@@ -75,6 +83,7 @@ def _from_legacy(
             result[path] = {
                 "version": entry.get("version"),
                 "resolved": entry.get("resolved"),
+                "integrity": entry.get("integrity"),
                 "dependencies": _string_map(entry.get("requires")),
                 "dev": entry.get("dev"),
                 "optional": entry.get("optional"),
@@ -139,6 +148,34 @@ def _record(name: str, entry: dict[str, Any]) -> PackageRecord:
     )
 
 
+def npm_integrity(entry: dict[str, Any]) -> bool | None:
+    """``True``/``False`` for remote tarballs; ``None`` for VCS/local/bundled."""
+    if optional_str(entry.get("integrity")) is not None:
+        return True
+    resolved = (optional_str(entry.get("resolved")) or "").lower()
+    if entry.get("inBundle") is True or not resolved.startswith(_REMOTE):
+        return None
+    return False
+
+
+def npm_install_scripts(entry: dict[str, Any]) -> tuple[str, ...]:
+    """Return the lifecycle install hooks an npm lockfile entry declares."""
+    scripts = mapping(entry.get("scripts"))
+    names = tuple(name for name in _LIFECYCLE_SCRIPTS if name in scripts)
+    if names:
+        return names
+    return ("hasInstallScript",) if entry.get("hasInstallScript") is True else ()
+
+
+def _with_signals(record: PackageRecord, entry: dict[str, Any]) -> PackageRecord:
+    return replace(
+        record,
+        has_integrity=npm_integrity(entry),
+        direct_url=direct_source_url(entry.get("resolved")),
+        install_scripts=npm_install_scripts(entry),
+    )
+
+
 def _root_name(entry: dict[str, Any], document: dict[str, Any]) -> str:
     return (
         optional_str(entry.get("name")) or optional_str(document.get("name")) or "root"
@@ -155,8 +192,11 @@ def _register(
         entry = packages[path]
         if entry.get("link") is True:
             continue
-        name = _root_name(entry, document) if path == "" else package_name(path, entry)
-        path_ids[path] = graph.add_package(_record(name, entry))
+        if path == "":
+            record = _record(_root_name(entry, document), entry)
+        else:
+            record = _with_signals(_record(package_name(path, entry), entry), entry)
+        path_ids[path] = graph.add_package(record)
     if "" in path_ids:
         graph.add_root(path_ids[""])
     _alias_links(packages, path_ids)

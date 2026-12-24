@@ -5,16 +5,67 @@ from __future__ import annotations
 import json
 import tomllib
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
 from supply_radar.engine.models import PackageRecord, ParsedGraph, SupplyParseError
+
+_VCS_PREFIXES = (
+    "git+",
+    "git://",
+    "git@",
+    "ssh://",
+    "github:",
+    "gitlab:",
+    "bitbucket:",
+    "hg+",
+    "svn+",
+    "bzr+",
+)
+# Canonical public registry / CDN hosts whose HTTPS URLs are registry downloads.
+REGISTRY_HOSTS = frozenset(
+    {
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "registry.npmmirror.com",
+        "pypi.org",
+        "files.pythonhosted.org",
+        "crates.io",
+        "static.crates.io",
+        "index.crates.io",
+    }
+)
 
 
 def optional_str(value: object) -> str | None:
     """Return ``value`` when it is a non-empty string, otherwise ``None``."""
     if isinstance(value, str) and value.strip():
         return value.strip()
+    return None
+
+
+def _is_registry_download(url: str) -> bool:
+    """HTTPS registry host, or the npm ``/<name>/-/<file>.tgz`` registry layout."""
+    parts = urlsplit(url)
+    return (parts.hostname or "") in REGISTRY_HOSTS or "/-/" in parts.path
+
+
+def direct_source_url(raw: object) -> str | None:
+    """Return ``raw`` when it is a direct VCS / tarball / URL source.
+
+    Registry downloads over HTTPS (canonical registry hosts or the npm tarball
+    layout of private mirrors) and local paths are not direct sources; plain
+    ``http://`` URLs always are, since they lack transport integrity.
+    """
+    text = optional_str(raw)
+    if text is None:
+        return None
+    lowered = text.lower()
+    if lowered.startswith(_VCS_PREFIXES) or lowered.startswith("http://"):
+        return text
+    if lowered.startswith("https://") and not _is_registry_download(lowered):
+        return text
     return None
 
 

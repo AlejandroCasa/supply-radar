@@ -67,6 +67,23 @@ class DependencyNode(BaseModel):
         description="Classified scope: 'prod', 'dev', or 'unknown' when the input "
         "format does not declare dev vs production membership.",
     )
+    has_integrity: bool | None = Field(
+        default=None,
+        description="Whether the lockfile records a content integrity hash; null "
+        "when the format or source kind carries no integrity digest.",
+    )
+    direct_url: str | None = Field(
+        default=None,
+        description="Direct VCS/tarball/URL source bypassing the package registry.",
+    )
+    sdist_only: bool = Field(
+        default=False,
+        description="Python package locked to a source distribution without wheels.",
+    )
+    install_scripts: tuple[str, ...] = Field(
+        default=(),
+        description="npm lifecycle install hooks (or build markers) it executes.",
+    )
 
 
 class DependencyEdge(BaseModel):
@@ -119,7 +136,12 @@ class AnalyzeRequest(BaseModel):
 
 
 FindingCategory = Literal[
-    "typosquatting", "ai_slopsquatting", "mutable_reference", "license_risk"
+    "typosquatting",
+    "ai_slopsquatting",
+    "mutable_reference",
+    "license_risk",
+    "lockfile_signal",
+    "registry_verification",
 ]
 Severity = Literal["critical", "high", "medium", "low", "info"]
 LicenseCategory = Literal[

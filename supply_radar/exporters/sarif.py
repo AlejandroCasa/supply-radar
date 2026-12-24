@@ -50,7 +50,11 @@ _CATEGORY_LABELS: dict[str, str] = {
     "ai_slopsquatting": "AI-hallucinated (slopsquatted) package",
     "mutable_reference": "Mutable dependency reference",
     "license_risk": "License compliance risk",
+    "lockfile_signal": "Hard lockfile supply-chain signal",
+    "registry_verification": "Registry verification mismatch",
 }
+# Categories produced only by explicit opt-in network checks (--verify-registry).
+_ONLINE_CATEGORIES = frozenset({"registry_verification"})
 
 Json = dict[str, Any]
 
@@ -122,12 +126,13 @@ def _vulnerability_rule(item: VulnerabilityFinding) -> Json:
 
 def _finding_rule(finding: SecurityFinding) -> Json:
     label = _CATEGORY_LABELS.get(finding.category, finding.category)
+    mode = "online (opt-in)" if finding.category in _ONLINE_CATEGORIES else "offline"
     return {
         "id": finding_rule_id(finding),
         "name": f"{finding.category}.{finding.signal}",
         "shortDescription": {"text": f"{label} ({finding.signal})"},
         "fullDescription": {
-            "text": f"{label} detected offline by the '{finding.signal}' signal."
+            "text": f"{label} detected {mode} by the '{finding.signal}' signal."
         },
         "help": {"text": finding.remediation},
         "defaultConfiguration": {"level": sarif_level(finding.severity)},

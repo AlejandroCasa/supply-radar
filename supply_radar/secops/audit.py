@@ -19,6 +19,7 @@ from supply_radar.schemas import (
 from supply_radar.secops.catalog import TrustedCatalog, load_trusted_catalog
 from supply_radar.secops.import_reachability import SourceImports, apply_import_status
 from supply_radar.secops.licenses import audit_licenses
+from supply_radar.secops.lockfile_signals import lockfile_signal_findings
 from supply_radar.secops.osv import AdvisoryDatabase, match_vulnerabilities
 from supply_radar.secops.osv_bundle import load_osv_bundle
 from supply_radar.secops.slopsquatting import (
@@ -32,6 +33,8 @@ _CATEGORY_RANK = {
     "ai_slopsquatting": 1,
     "mutable_reference": 2,
     "license_risk": 3,
+    "lockfile_signal": 4,
+    "registry_verification": 5,
 }
 
 
@@ -91,6 +94,7 @@ def audit_nodes(
         ):
             if finding is not None:
                 findings.append(finding)
+        findings.extend(lockfile_signal_findings(node))
     license_findings, breakdown = audit_licenses(dependencies)
     findings.extend(license_findings)
     return sort_findings(findings), breakdown

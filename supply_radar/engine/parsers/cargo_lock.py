@@ -8,6 +8,7 @@ the exact locked package.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from supply_radar.engine.models import (
@@ -18,13 +19,16 @@ from supply_radar.engine.models import (
 )
 from supply_radar.engine.parsers._common import (
     add_synthetic_root,
+    direct_source_url,
     link_orphans_to_root,
     load_toml_document,
+    mapping,
     optional_str,
     table_list,
 )
 
 _LABEL = "Cargo.lock"
+_REGISTRY_PREFIXES = ("registry+", "sparse+")
 
 
 def parse_cargo_lock(content: str) -> ParsedGraph:
@@ -38,9 +42,10 @@ def parse_cargo_lock(content: str) -> ParsedGraph:
     if not entries:
         raise SupplyParseError("Cargo.lock contains no [[package]] entries.")
     graph = ParsedGraph(InputFormat.CARGO_LOCK)
+    legacy = mapping(document.get("metadata"))
     index: dict[str, list[tuple[str | None, str]]] = {}
     for entry in entries:
-        record = _record(entry)
+        record = _with_signals(_record(entry), entry, legacy)
         if record.id not in graph.packages:
             index.setdefault(record.name, []).append((record.version, record.id))
         graph.add_package(record)
@@ -67,6 +72,24 @@ def _record(entry: dict[str, Any]) -> PackageRecord:
         source=optional_str(entry.get("source")),
         purl=f"pkg:cargo/{name}@{version}" if version else None,
     )
+
+
+def cargo_has_checksum(entry: dict[str, Any], legacy: dict[str, Any]) -> bool:
+    """Inline ``checksum`` (v2+) or a v1 ``[metadata]`` ``checksum ...`` key."""
+    if optional_str(entry.get("checksum")) is not None:
+        return True
+    key = f"checksum {entry['name']} {entry.get('version')} ({entry.get('source')})"
+    return optional_str(legacy.get(key)) is not None
+
+
+def _with_signals(
+    record: PackageRecord, entry: dict[str, Any], legacy: dict[str, Any]
+) -> PackageRecord:
+    """Registry crates must carry a checksum; git crates are direct sources."""
+    source = record.source or ""
+    if source.startswith(_REGISTRY_PREFIXES):
+        return replace(record, has_integrity=cargo_has_checksum(entry, legacy))
+    return replace(record, direct_url=direct_source_url(source))
 
 
 def parse_dependency(spec: str) -> tuple[str, str | None]:

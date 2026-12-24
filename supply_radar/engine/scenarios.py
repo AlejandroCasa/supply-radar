@@ -20,7 +20,15 @@ class Scenario:
     content: str
 
 
-_PYPI = 'source = { registry = "https://pypi.org/simple" }'
+# Demo lockfiles carry synthetic placeholder digests so each story stays focused
+# on its highlighted risk instead of raising missing-integrity lockfile signals.
+_DEMO_SHA256 = "sha256:" + "0" * 64
+_DEMO_SRI = "sha512-" + "A" * 86 + "=="
+_PYPI = (
+    'source = { registry = "https://pypi.org/simple" }\n'
+    'wheels = [{ url = "https://files.pythonhosted.org/packages/demo/'
+    f'demo-py3-none-any.whl", hash = "{_DEMO_SHA256}" }}]'
+)
 
 _AI_SLOPSQUATTING_UV_LOCK = f"""\
 version = 1
@@ -223,30 +231,35 @@ _NPM_TRANSITIVE_PACKAGE_LOCK = """\
     "node_modules/async": {
       "version": "2.6.3",
       "resolved": "https://registry.npmjs.org/async/-/async-2.6.3.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT",
       "dependencies": { "lodash": "^4.17.14" }
     },
     "node_modules/body-parser": {
       "version": "1.19.0",
       "resolved": "https://registry.npmjs.org/body-parser/-/body-parser-1.19.0.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT",
       "dependencies": { "debug": "2.6.9", "qs": "6.7.0" }
     },
     "node_modules/debug": {
       "version": "2.6.9",
       "resolved": "https://registry.npmjs.org/debug/-/debug-2.6.9.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT",
       "dependencies": { "ms": "2.0.0" }
     },
     "node_modules/express": {
       "version": "4.17.1",
       "resolved": "https://registry.npmjs.org/express/-/express-4.17.1.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT",
       "dependencies": { "body-parser": "1.19.0", "debug": "2.6.9", "qs": "6.7.0" }
     },
     "node_modules/handlebars": {
       "version": "4.7.6",
       "resolved": "https://registry.npmjs.org/handlebars/-/handlebars-4.7.6.tgz",
+      "integrity": "@DEMO_SRI@",
       "dev": true,
       "license": "MIT",
       "dependencies": {
@@ -259,67 +272,78 @@ _NPM_TRANSITIVE_PACKAGE_LOCK = """\
     "node_modules/lodash": {
       "version": "4.17.15",
       "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.15.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT"
     },
     "node_modules/minimist": {
       "version": "1.2.5",
       "resolved": "https://registry.npmjs.org/minimist/-/minimist-1.2.5.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT"
     },
     "node_modules/mkdirp": {
       "version": "0.5.5",
       "resolved": "https://registry.npmjs.org/mkdirp/-/mkdirp-0.5.5.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT",
       "dependencies": { "minimist": "^1.2.5" }
     },
     "node_modules/ms": {
       "version": "2.0.0",
       "resolved": "https://registry.npmjs.org/ms/-/ms-2.0.0.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT"
     },
     "node_modules/neo-async": {
       "version": "2.6.2",
       "resolved": "https://registry.npmjs.org/neo-async/-/neo-async-2.6.2.tgz",
+      "integrity": "@DEMO_SRI@",
       "dev": true,
       "license": "MIT"
     },
     "node_modules/portfinder": {
       "version": "1.0.28",
       "resolved": "https://registry.npmjs.org/portfinder/-/portfinder-1.0.28.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT",
       "dependencies": { "async": "^2.6.2", "debug": "^3.1.1", "mkdirp": "^0.5.5" }
     },
     "node_modules/portfinder/node_modules/debug": {
       "version": "3.2.7",
       "resolved": "https://registry.npmjs.org/debug/-/debug-3.2.7.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT",
       "dependencies": { "ms": "^2.1.1" }
     },
     "node_modules/portfinder/node_modules/ms": {
       "version": "2.1.3",
       "resolved": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "MIT"
     },
     "node_modules/qs": {
       "version": "6.7.0",
       "resolved": "https://registry.npmjs.org/qs/-/qs-6.7.0.tgz",
+      "integrity": "@DEMO_SRI@",
       "license": "BSD-3-Clause"
     },
     "node_modules/source-map": {
       "version": "0.6.1",
       "resolved": "https://registry.npmjs.org/source-map/-/source-map-0.6.1.tgz",
+      "integrity": "@DEMO_SRI@",
       "dev": true,
       "license": "BSD-3-Clause"
     },
     "node_modules/wordwrap": {
       "version": "1.0.0",
       "resolved": "https://registry.npmjs.org/wordwrap/-/wordwrap-1.0.0.tgz",
+      "integrity": "@DEMO_SRI@",
       "dev": true,
       "license": "MIT"
     }
   }
 }
-"""
+""".replace("@DEMO_SRI@", _DEMO_SRI)
 
 _UNPINNED_COPYLEFT_SBOM = """\
 {

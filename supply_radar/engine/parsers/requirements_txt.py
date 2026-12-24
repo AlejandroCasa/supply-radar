@@ -20,7 +20,7 @@ from supply_radar.engine.models import (
     ParsedGraph,
     SupplyParseError,
 )
-from supply_radar.engine.parsers._common import add_synthetic_root
+from supply_radar.engine.parsers._common import add_synthetic_root, direct_source_url
 from supply_radar.engine.parsers.uv_lock import normalize_name
 
 _LABEL = "requirements.txt"
@@ -55,16 +55,25 @@ class Requirement:
     specifier: str | None
     source: str | None
     pinned: bool
+    hashed: bool = False
 
 
 def parse_requirements_txt(content: str) -> ParsedGraph:
-    """Parse a ``requirements.txt`` file into a root-plus-direct-deps graph."""
+    """Parse a ``requirements.txt`` file into a root-plus-direct-deps graph.
+
+    Once any requirement carries a ``--hash`` (pip hash-checking mode), every
+    requirement must; those without one are recorded as missing integrity.
+    """
     graph = ParsedGraph(InputFormat.REQUIREMENTS_TXT)
     root = add_synthetic_root(graph, "requirements:root", _LABEL)
-    for line in logical_lines(content):
-        requirement = _parse_line(graph, line)
-        if requirement is not None:
-            graph.add_edge(root, graph.add_package(_record(requirement)))
+    requirements = [
+        requirement
+        for requirement in (_parse_line(graph, line) for line in logical_lines(content))
+        if requirement is not None
+    ]
+    hash_mode = any(requirement.hashed for requirement in requirements)
+    for requirement in requirements:
+        graph.add_edge(root, graph.add_package(_record(requirement, hash_mode)))
     if len(graph.packages) == 1:
         raise SupplyParseError("requirements.txt contains no requirements.")
     return graph
@@ -149,6 +158,7 @@ def parse_requirement(line: str) -> Requirement | None:
         specifier=None if pin else specifier,
         source=hashes[0] if hashes else None,
         pinned=pin is not None,
+        hashed=bool(hashes),
     )
 
 
@@ -187,10 +197,17 @@ def url_requirement(url: str, name: str | None = None) -> Requirement | None:
         specifier=None if pinned_ref else reference,
         source=url,
         pinned=pinned_ref or hashed or version is not None,
+        hashed=hashed,
     )
 
 
-def _record(requirement: Requirement) -> PackageRecord:
+def _integrity(requirement: Requirement, hash_mode: bool) -> bool | None:
+    if requirement.hashed:
+        return True
+    return False if hash_mode else None
+
+
+def _record(requirement: Requirement, hash_mode: bool = False) -> PackageRecord:
     normalized = normalize_name(requirement.name)
     version = requirement.version
     return PackageRecord(
@@ -202,4 +219,6 @@ def _record(requirement: Requirement) -> PackageRecord:
         tag=requirement.specifier,
         source=requirement.source,
         purl=f"pkg:pypi/{normalized}@{version}" if version else None,
+        has_integrity=_integrity(requirement, hash_mode),
+        direct_url=direct_source_url(requirement.source),
     )

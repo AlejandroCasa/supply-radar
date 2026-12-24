@@ -160,6 +160,10 @@ def _build_node(
         source=record.source,
         scope=record.scope,
         dependency_scope=record.classified_scope(parsed.input_format),
+        has_integrity=record.has_integrity,
+        direct_url=record.direct_url,
+        sdist_only=record.sdist_only,
+        install_scripts=record.install_scripts,
     )
 
 

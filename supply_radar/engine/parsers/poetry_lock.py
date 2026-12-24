@@ -9,6 +9,7 @@ adopts every package that no other package depends on.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from supply_radar.engine.models import (
@@ -19,6 +20,7 @@ from supply_radar.engine.models import (
 )
 from supply_radar.engine.parsers._common import (
     add_synthetic_root,
+    direct_source_url,
     link_orphans_to_root,
     load_toml_document,
     mapping,
@@ -28,6 +30,8 @@ from supply_radar.engine.parsers._common import (
 from supply_radar.engine.parsers.uv_lock import normalize_name
 
 _LABEL = "poetry.lock"
+# Sources pinned by commit or local path: no distribution hashes apply.
+_UNHASHED_SOURCES = frozenset({"git", "directory", "file"})
 
 
 def parse_poetry_lock(content: str) -> ParsedGraph:
@@ -41,9 +45,10 @@ def parse_poetry_lock(content: str) -> ParsedGraph:
     if not entries:
         raise SupplyParseError("poetry.lock contains no [[package]] entries.")
     graph = ParsedGraph(InputFormat.POETRY_LOCK)
+    legacy_files = mapping(mapping(document.get("metadata")).get("files"))
     index: dict[str, str] = {}
     for entry in entries:
-        record = _record(entry)
+        record = _with_signals(_record(entry), entry, legacy_files)
         index.setdefault(normalize_name(record.name), graph.add_package(record))
     for entry in entries:
         _link(graph, index, entry)
@@ -84,6 +89,42 @@ def _record(entry: dict[str, Any]) -> PackageRecord:
         source=_source(entry),
         purl=f"pkg:pypi/{normalized}@{version}" if version else None,
         scope=poetry_scope(entry),
+    )
+
+
+def poetry_files(
+    entry: dict[str, Any], legacy_files: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Distribution files: inline ``files`` (Poetry 1.5+) or ``[metadata.files]``."""
+    files = table_list(entry.get("files"))
+    return files or table_list(legacy_files.get(str(entry["name"]).strip()))
+
+
+def poetry_direct_url(entry: dict[str, Any]) -> str | None:
+    """Return the git repository or remote archive a Poetry package installs from."""
+    source = mapping(entry.get("source"))
+    url = optional_str(source.get("url"))
+    if url is None:
+        return None
+    if source.get("type") == "git":
+        reference = optional_str(source.get("resolved_reference"))
+        git_url = url if url.startswith("git") else f"git+{url}"
+        return f"{git_url}#{reference}" if reference else git_url
+    return direct_source_url(url) if source.get("type") == "url" else None
+
+
+def _with_signals(
+    record: PackageRecord, entry: dict[str, Any], legacy_files: dict[str, Any]
+) -> PackageRecord:
+    if mapping(entry.get("source")).get("type") in _UNHASHED_SOURCES:
+        return replace(record, direct_url=poetry_direct_url(entry))
+    files = poetry_files(entry, legacy_files)
+    names = [str(item.get("file", "")) for item in files]
+    return replace(
+        record,
+        has_integrity=any(optional_str(item.get("hash")) for item in files),
+        direct_url=poetry_direct_url(entry),
+        sdist_only=bool(names) and not any(n.endswith(".whl") for n in names),
     )
 
 

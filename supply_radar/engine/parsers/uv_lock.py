@@ -13,13 +13,15 @@ from supply_radar.engine.models import (
     ParsedGraph,
     SupplyParseError,
 )
-from supply_radar.engine.parsers._common import optional_str
+from supply_radar.engine.parsers._common import direct_source_url, optional_str
 
 _ECOSYSTEM = "pypi"
 _ROOT_SOURCE_KEYS = ("editable", "virtual")
 _DEV_TABLE = "dev-dependencies"
 _GROUP_TABLES = ("optional-dependencies", _DEV_TABLE)
 _NAME_SEPARATORS = re.compile(r"[-_.]+")
+# Source kinds that download a distribution whose hashes uv records.
+_HASHED_SOURCES = frozenset({"registry", "url"})
 
 
 def parse_uv_lock(content: str) -> ParsedGraph:
@@ -81,10 +83,50 @@ def _is_root(entry: dict[str, Any]) -> bool:
     return isinstance(source, dict) and any(key in source for key in _ROOT_SOURCE_KEYS)
 
 
+def _distributions(entry: dict[str, Any]) -> tuple[dict[str, Any] | None, list[Any]]:
+    sdist = entry.get("sdist")
+    wheels = entry.get("wheels")
+    return (
+        sdist if isinstance(sdist, dict) else None,
+        [w for w in wheels if isinstance(w, dict)] if isinstance(wheels, list) else [],
+    )
+
+
+def uv_direct_url(source: object) -> str | None:
+    """Return the git repository or remote archive of a ``uv.lock`` source table."""
+    table = source if isinstance(source, dict) else {}
+    git = optional_str(table.get("git"))
+    if git is not None:
+        return git if git.startswith("git") else f"git+{git}"
+    return direct_source_url(table.get("url"))
+
+
+def _with_signals(record: PackageRecord, entry: dict[str, Any]) -> PackageRecord:
+    """Hash / sdist-only metadata for registry and URL-sourced distributions."""
+    source = entry.get("source")
+    kinds = set(source) if isinstance(source, dict) else set()
+    if not kinds & _HASHED_SOURCES:
+        return replace(record, direct_url=uv_direct_url(source))
+    sdist, wheels = _distributions(entry)
+    files = [*wheels, sdist] if sdist is not None else wheels
+    return replace(
+        record,
+        has_integrity=any(optional_str(item.get("hash")) for item in files),
+        direct_url=uv_direct_url(source),
+        sdist_only=sdist is not None and not wheels,
+    )
+
+
 def _to_record(entry: dict[str, Any]) -> PackageRecord:
     name = str(entry["name"])
     version = optional_str(entry.get("version"))
     purl = f"pkg:pypi/{normalize_name(name)}@{version}" if version else None
+    return _with_signals(_base_record(entry, name, version, purl), entry)
+
+
+def _base_record(
+    entry: dict[str, Any], name: str, version: str | None, purl: str | None
+) -> PackageRecord:
     return PackageRecord(
         id=_node_id(entry),
         name=name,
