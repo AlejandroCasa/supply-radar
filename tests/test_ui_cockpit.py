@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess  # nosec B404
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -43,7 +45,9 @@ _REQUIRED_MODULES = (
     "main.js",
     "diff.js",
     "whatif.js",
+    "subgraph.js",
 )
+_JS_TESTS_DIR = Path(__file__).resolve().parent / "js"
 
 _ASSETS = sorted(
     p.relative_to(_STATIC_DIR).as_posix()
@@ -152,6 +156,101 @@ def test_index_exposes_graph_and_export_controls(page: _TagCollector) -> None:
         "added",
         "remediated",
     }
+
+
+def test_index_exposes_risk_first_scope_toggle(page: _TagCollector) -> None:
+    toggle = page.with_attr("id", "scope-toggle")[0]
+    assert toggle["role"] == "group"
+    assert toggle["aria-label"] == "Graph scope"
+    scopes = {
+        attrs["data-scope"]: attrs for _, attrs in page.tags if "data-scope" in attrs
+    }
+    assert set(scopes) == {"risk", "full"}
+    # Risk-First is the default view; Full Graph is an explicit opt-in.
+    assert scopes["risk"]["aria-pressed"] == "true"
+    assert scopes["full"]["aria-pressed"] == "false"
+    assert all(attrs["type"] == "button" for attrs in scopes.values())
+
+
+def test_index_exposes_hairball_guard_indicators(page: _TagCollector) -> None:
+    assert {"scope-bar", "scope-pill", "scope-banner", "scope-lift"} <= page.ids()
+    assert page.with_attr("id", "scope-bar")[0]["aria-live"] == "polite"
+    assert "hidden" in page.with_attr("id", "scope-banner")[0]
+    lift = page.with_attr("id", "scope-lift")[0]
+    assert lift["type"] == "button"
+    assert "hidden" in lift
+
+
+def test_index_has_no_inline_event_handlers(page: _TagCollector) -> None:
+    for tag, attrs in page.tags:
+        inline = [name for name in attrs if name.startswith("on")]
+        assert not inline, (tag, inline)
+
+
+def test_main_wires_scope_toggle_by_delegation() -> None:
+    source = (_STATIC_DIR / "js" / "main.js").read_text(encoding="utf-8")
+    assert 'from "./subgraph.js"' in source
+    assert 'byId("scope-toggle").addEventListener("click"' in source
+    assert 'closest("[data-scope]")' in source
+    assert "projectView(" in source
+    assert "viewSummary(" in source
+    # The scope note is drawn inside the SVG so exports carry the active subgraph.
+    assert "summary.note" in source
+
+
+def test_subgraph_module_is_pure_and_capped() -> None:
+    source = (_STATIC_DIR / "js" / "subgraph.js").read_text(encoding="utf-8")
+    for symbol in (
+        "projectView",
+        "riskFirstIds",
+        "applyNodeCap",
+        "prioritizeNodes",
+        "viewSummary",
+    ):
+        assert f"export function {symbol}(" in source
+    assert not re.search(r"\b(?:document|window|localStorage|fetch)\b", source)
+    assert not re.search(r"^import\s", source, re.M)
+    match = re.search(r"export const DEFAULT_NODE_CAP = (\d+);", source)
+    assert match is not None
+    assert 120 <= int(match.group(1)) <= 150
+    assert "hairball guard active" in source
+
+
+def test_inspector_labels_lockfile_signals() -> None:
+    source = (_STATIC_DIR / "js" / "inspector.js").read_text(encoding="utf-8")
+    for signal in (
+        "missing_integrity_hash",
+        "direct_url_dependency",
+        "sdist_only_package",
+        "npm_lifecycle_script",
+        "expired_suppression",
+        "unregistered_package",
+    ):
+        assert f"  {signal}: " in source, signal
+
+
+def test_js_unit_suites_pass_under_node_test_runner() -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is not installed; skipping the node --test suites.")
+    suites = sorted(str(p) for p in _JS_TESTS_DIR.glob("*.mjs"))
+    assert any(s.endswith("subgraph.test.mjs") for s in suites)
+    # Fixed local argv (resolved node binary + repo test files), no shell.
+    completed = subprocess.run(  # noqa: S603  # nosec B603
+        [node, "--test", *suites],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+        stdin=subprocess.DEVNULL,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert re.search(r"^# fail 0$", completed.stdout, re.M), completed.stdout
+    passed = re.search(r"^# pass (\d+)$", completed.stdout, re.M)
+    assert passed is not None
+    assert int(passed.group(1)) >= 25, completed.stdout
+    # The stdin harness registers itself as skipped instead of blocking on input.
+    assert re.search(r"^# skipped 1$", completed.stdout, re.M), completed.stdout
 
 
 def test_index_exposes_tabbed_risk_ledger(page: _TagCollector) -> None:

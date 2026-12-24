@@ -385,8 +385,11 @@ export function createGraphView(svg, { onSelect = () => {} } = {}) {
     svg.setAttribute("viewBox", `${fmt(x)} ${fmt(y)} ${fmt(w)} ${fmt(h)}`);
   }
 
-  /** marks: Map<nodeId, "added" | "changed" | "remediated">; persists across renders. */
-  function render(analysis, risk, layoutKind, marks = null) {
+  /**
+   * marks: Map<nodeId, "added" | "changed" | "remediated">; persists across renders.
+   * note: optional scope caption drawn inside the SVG so exports carry it too.
+   */
+  function render(analysis, risk, layoutKind, marks = null, note = null) {
     if (marks) state.marks = marks;
     const nodes = analysis.nodes || [];
     state.adjacency = buildAdjacency(analysis.edges);
@@ -416,7 +419,11 @@ export function createGraphView(svg, { onSelect = () => {} } = {}) {
       nodeGroup.append(element);
       state.nodeEls.set(node.id, element);
     }
-    root.replaceChildren(buildGuides(layout), edgeGroup, nodeGroup);
+    const layers = [buildGuides(layout), edgeGroup, nodeGroup];
+    if (note) {
+      layers.push(svgEl("text", { class: "graph-note", x: 16, y: VIEW_HEIGHT - 14 }, note));
+    }
+    root.replaceChildren(...layers);
     if (state.focus && state.nodeEls.has(state.focus.id)) {
       highlight(state.focus.id, state.focus.trail);
     } else {
@@ -569,6 +576,10 @@ export function createGraphView(svg, { onSelect = () => {} } = {}) {
     highlight,
     clearHighlight,
     resetView,
+    /** True when ``nodeId`` is drawn in the current (possibly scoped) render. */
+    has(nodeId) {
+      return state.nodeEls.has(nodeId);
+    },
     get adjacency() {
       return state.adjacency;
     },

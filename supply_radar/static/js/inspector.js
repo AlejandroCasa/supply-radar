@@ -11,7 +11,28 @@ const CATEGORY_LABELS = Object.freeze({
   ai_slopsquatting: "AI slopsquat",
   mutable_reference: "Mutable tag",
   license_risk: "License",
+  lockfile_signal: "Lockfile signal",
+  registry_verification: "Registry check",
+  expired_suppression: "Expired suppression",
 });
+// Detector signals that deserve a more specific label than their category.
+const SIGNAL_LABELS = Object.freeze({
+  missing_integrity_hash: "Missing integrity hash",
+  direct_url_dependency: "Direct URL dependency",
+  sdist_only_package: "Sdist-only package",
+  npm_lifecycle_script: "Install lifecycle script",
+  expired_suppression: "Expired suppression",
+  ttl_expired: "Expired suppression",
+  unregistered_package: "Unregistered package",
+  registry_name_mismatch: "Registry name mismatch",
+  yanked_release: "Yanked release",
+  deprecated_release: "Deprecated release",
+});
+
+/** Human-readable label for a finding: specific signal first, then category. */
+export function findingLabel(finding) {
+  return SIGNAL_LABELS[finding.signal] || CATEGORY_LABELS[finding.category] || finding.category;
+}
 const LICENSE_CATEGORIES = Object.freeze([
   ["permissive", "Permissive"],
   ["weak_copyleft", "Weak copyleft"],
@@ -236,7 +257,7 @@ function vulnItem(vuln) {
 function findingItem(finding) {
   return h("li", {}, [
     h("div", { className: "finding-title" }, [
-      chip(CATEGORY_LABELS[finding.category] || finding.category, finding.category === "license_risk" ? "license" : finding.severity),
+      chip(findingLabel(finding), finding.category === "license_risk" ? "license" : finding.severity),
       h("span", { text: finding.title }),
     ]),
     h("p", { className: "finding-detail", text: [...(finding.evidence || []), finding.remediation].join(" ") }),
@@ -354,7 +375,7 @@ function findingRow(finding, onSelectNode) {
     finding.node_id || "",
     [
       chip(finding.severity, finding.severity),
-      h("span", { className: "ledger-id", text: CATEGORY_LABELS[finding.category] || finding.category }),
+      h("span", { className: "ledger-id", text: findingLabel(finding) }),
       h("span", { className: "ledger-pkg", text: finding.package }),
       h("span", { className: "ledger-text", text: finding.title }),
       h("span", { className: "ledger-fix", text: fix }),

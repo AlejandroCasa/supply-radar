@@ -5,7 +5,7 @@
 import { analyzeInput, diffInputs, getMeta, getScenario, getScenarios, simulateWhatIf } from "./api.js";
 import { clearDiff, diffMarks, renderDiff, scoreLine } from "./diff.js";
 import { exportPng, exportSvg } from "./exporter.js";
-import { buildRiskIndex, createGraphView, shortestPath } from "./graph.js";
+import { buildAdjacency, buildRiskIndex, createGraphView, shortestPath } from "./graph.js";
 import {
   h,
   initInspector,
@@ -15,6 +15,7 @@ import {
   renderKpis,
   renderLedger,
 } from "./inspector.js";
+import { DEFAULT_NODE_CAP, SCOPE_FULL, SCOPE_RISK, projectView, viewSummary } from "./subgraph.js";
 import { createWhatIfPanel } from "./whatif.js";
 
 const DEFAULT_SCENARIO = "ai-slopsquatting-python";
@@ -40,6 +41,12 @@ const state = {
   label: "",
   slug: "graph",
   layout: "radial",
+  // Graph scope: Risk-First subgraph by default, or the (still node-capped) full graph.
+  scope: SCOPE_RISK,
+  capLifted: false,
+  // Nodes explicitly revealed by selection (kept visible across scope changes).
+  revealed: new Set(),
+  adjacency: buildAdjacency([]),
   selected: null,
   uploadName: null,
 };
@@ -69,7 +76,7 @@ function defaultTrail(nodeId) {
   const serverPath = info && info.vulns.length > 0 ? (info.vulns[0].reachability_paths || [])[0] : null;
   return serverPath && serverPath.length > 0
     ? serverPath
-    : shortestPath(state.analysis.roots, nodeId, graph.adjacency);
+    : shortestPath(state.analysis.roots, nodeId, state.adjacency);
 }
 
 function selectNode(nodeId, trail = null) {
@@ -82,6 +89,11 @@ function selectNode(nodeId, trail = null) {
   }
   const path = trail && trail.length > 0 ? trail : defaultTrail(nodeId);
   state.selected = nodeId;
+  if (!graph.has(nodeId)) {
+    // Selecting a collapsed node (ledger, breadcrumb) expands it and its chain.
+    for (const id of [...path, nodeId]) state.revealed.add(id);
+    drawGraph();
+  }
   graph.highlight(nodeId, path);
   renderInspector(
     { node: state.nodesById.get(nodeId), info: state.risk.get(nodeId), path, nodesById: state.nodesById },
@@ -108,12 +120,37 @@ function kpiBaseline() {
   return {};
 }
 
+function renderScopeBar(view, summary) {
+  byId("graph-stage").setAttribute("data-scope", view.scope);
+  byId("scope-pill").textContent = summary.pill;
+  const banner = byId("scope-banner");
+  banner.textContent = summary.banner || "";
+  banner.hidden = !summary.banner;
+  const lift = byId("scope-lift");
+  lift.hidden = !(view.capped || (state.capLifted && view.candidates > DEFAULT_NODE_CAP));
+  lift.textContent = state.capLifted ? "Re-enable hairball guard" : `Render all ${view.candidates}`;
+}
+
+/** Project the active analysis onto the current scope and draw it. */
+function drawGraph() {
+  const marks = graphMarks();
+  const view = projectView(state.analysis, {
+    scope: state.scope,
+    cap: state.capLifted ? Infinity : DEFAULT_NODE_CAP,
+    pinned: [...marks.keys(), ...state.revealed],
+  });
+  const summary = viewSummary(view);
+  graph.render(view.analysis, state.risk, state.layout, marks, summary.note);
+  renderScopeBar(view, summary);
+}
+
 /** Draw ``analysis`` everywhere while keeping zoom, layout, and selection. */
 function display(analysis) {
   state.analysis = analysis;
   state.risk = buildRiskIndex(analysis);
   state.nodesById = new Map(analysis.nodes.map((node) => [node.id, node]));
-  graph.render(analysis, state.risk, state.layout, graphMarks());
+  state.adjacency = buildAdjacency(analysis.edges);
+  drawGraph();
   renderKpis(analysis, kpiBaseline());
   renderLedger(analysis, state.preview, { onSelectNode: (id, trail) => selectNode(id, trail) });
   selectNode(state.selected);
@@ -133,6 +170,8 @@ function applyAnalysis(analysis, { label, preview, source, previewComplete = fal
   state.label = label;
   state.slug = slugify(label);
   state.selected = null;
+  state.revealed = new Set();
+  state.capLifted = false;
   whatif.clear();
   if (!diff) {
     clearDiff();
@@ -403,15 +442,33 @@ function setLayout(layout) {
   for (const button of document.querySelectorAll("[data-layout]")) {
     button.setAttribute("aria-pressed", button.getAttribute("data-layout") === layout ? "true" : "false");
   }
-  if (state.analysis) {
-    graph.render(state.analysis, state.risk, layout, graphMarks());
+  if (state.analysis) drawGraph();
+}
+
+function setScope(scope) {
+  state.scope = scope === SCOPE_FULL ? SCOPE_FULL : SCOPE_RISK;
+  for (const button of document.querySelectorAll("[data-scope]")) {
+    button.setAttribute("aria-pressed", button.getAttribute("data-scope") === state.scope ? "true" : "false");
   }
+  if (!state.analysis) return;
+  drawGraph();
+  selectNode(state.selected);
+  setStatus(state.scope === SCOPE_FULL ? "Full graph view (hairball guard caps rendered nodes)." : "Risk-First subgraph view.");
 }
 
 function wireGraphControls() {
   for (const button of document.querySelectorAll("[data-layout]")) {
     button.addEventListener("click", () => setLayout(button.getAttribute("data-layout")));
   }
+  // Event delegation: one listener for the Risk-First / Full Graph segmented toggle.
+  byId("scope-toggle").addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest("[data-scope]") : null;
+    if (button) setScope(button.getAttribute("data-scope"));
+  });
+  byId("scope-lift").addEventListener("click", () => {
+    state.capLifted = !state.capLifted;
+    if (state.analysis) drawGraph();
+  });
   byId("reset-view").addEventListener("click", () => {
     graph.resetView();
     selectNode(null);
@@ -421,18 +478,19 @@ function wireGraphControls() {
 function exportCaption() {
   const score = state.analysis ? state.analysis.summary.blast_radius_score : 0;
   const mode = state.remediated.length > 0 ? " | WHAT-IF" : state.diff ? " | PR DIFF" : "";
-  return `SUPPLYRADAR | ${state.label.toUpperCase()}${mode} | BLAST RADIUS ${score}/100`;
+  const scope = state.scope === SCOPE_FULL ? "FULL GRAPH" : "RISK-FIRST";
+  return `SUPPLYRADAR | ${state.label.toUpperCase()}${mode} | ${scope} | BLAST RADIUS ${score}/100`;
 }
 
 function wireExport() {
   const svg = byId("graph-svg");
   byId("export-svg").addEventListener("click", () => {
-    exportSvg(svg, { filename: `supplyradar-${state.slug}-${state.layout}.svg`, caption: exportCaption() });
+    exportSvg(svg, { filename: `supplyradar-${state.slug}-${state.scope}-${state.layout}.svg`, caption: exportCaption() });
     setStatus("Exported standalone SVG.");
   });
   byId("export-png").addEventListener("click", async () => {
     try {
-      await exportPng(svg, { filename: `supplyradar-${state.slug}-${state.layout}@2x.png`, caption: exportCaption(), scale: 2 });
+      await exportPng(svg, { filename: `supplyradar-${state.slug}-${state.scope}-${state.layout}@2x.png`, caption: exportCaption(), scale: 2 });
       setStatus("Exported 2x PNG.");
     } catch (error) {
       setStatus(`PNG export failed: ${error.message}`, "error");

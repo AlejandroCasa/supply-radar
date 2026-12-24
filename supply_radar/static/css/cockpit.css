@@ -385,6 +385,8 @@ input[type="file"] {
 
 .graph-tools {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 0.5rem;
 }
@@ -574,6 +576,55 @@ input[type="file"] {
   fill: var(--muted);
   font-family: var(--font-mono);
   font-size: 13px;
+}
+
+.graph-note {
+  fill: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- Scope bar */
+
+.scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.4rem 0.9rem;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.scope-bar .icon {
+  color: var(--accent);
+}
+
+.scope-pill {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+
+.scope-banner {
+  color: var(--high);
+}
+
+.scope-lift {
+  margin-left: auto;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.7rem;
+}
+
+.graph-stage[data-scope="full"] .scope-bar .icon {
+  color: var(--muted);
 }
 
 /* ---------------------------------------------------------------- Legend */

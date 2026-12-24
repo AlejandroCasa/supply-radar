@@ -177,6 +177,10 @@
           <p class="panel-caption" id="graph-caption">Loading offline scenario</p>
         </div>
         <div class="graph-tools">
+          <div class="segmented" id="scope-toggle" role="group" aria-label="Graph scope">
+            <button type="button" class="seg" data-scope="risk" aria-pressed="true" title="Roots, risky nodes, and their reachability paths">Risk-First</button>
+            <button type="button" class="seg" data-scope="full" aria-pressed="false" title="Every node, capped by the hairball guard">Full Graph</button>
+          </div>
           <div class="segmented" role="group" aria-label="Graph layout">
             <button type="button" class="seg" data-layout="radial" aria-pressed="true">Radial Orbit</button>
             <button type="button" class="seg" data-layout="layered" aria-pressed="false">Layered DAG</button>
@@ -186,6 +190,12 @@
             Reset
           </button>
         </div>
+      </div>
+      <div class="scope-bar" id="scope-bar" aria-live="polite">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><path d="M8 1v2.5M8 12.5V15M1 8h2.5M12.5 8H15" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+        <span class="scope-pill" id="scope-pill">Risk-First subgraph</span>
+        <span class="scope-banner" id="scope-banner" hidden></span>
+        <button type="button" class="btn btn-ghost scope-lift" id="scope-lift" hidden>Render all</button>
       </div>
       <div class="graph-canvas">
         <svg id="graph-svg" class="graph-svg" role="img" aria-labelledby="graph-title graph-caption"
