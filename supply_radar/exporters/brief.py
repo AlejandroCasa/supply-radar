@@ -3,8 +3,10 @@
 Every interpolated value is HTML-escaped (``html.escape(..., quote=True)``); in
 Markdown cells ``|`` and ``@`` are additionally entity-encoded so untrusted
 package names can neither break tables nor trigger GitHub ``@mentions``. The SVG
-is assembled from string templates only (no XML parsing), contains no scripts
-or event handlers, and has no blank lines so Markdown keeps it as one HTML block.
+is assembled from string templates, contains no scripts or event handlers, has
+no blank lines so Markdown keeps it as one HTML block, and is then validated
+fail-closed by :func:`supply_radar.exporters.svg_safety.sanitize_svg`
+(``defusedxml`` parse + element/attribute allowlist) before it is emitted.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from supply_radar import __version__
+from supply_radar.exporters.svg_safety import sanitize_svg
 from supply_radar.schemas import (
     AnalyzeResponse,
     AppliedSuppression,
@@ -231,7 +234,7 @@ def render_summary_svg(
         _text(24, 240, f"{artifact_uri} | SupplyRadar {__version__}", 10, fill=_MUTED),
         "</svg>",
     ]
-    return "\n".join(parts)
+    return sanitize_svg("\n".join(parts))
 
 
 # --------------------------------------------------------------------------- #

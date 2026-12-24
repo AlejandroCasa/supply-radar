@@ -1,6 +1,8 @@
 // Standalone SVG serializer and 2x PNG rasterizer for the dependency graph.
-// Computed styles (including resolved CSS custom properties) are inlined so the
-// exported file renders identically in any viewer without cockpit.css.
+// Computed styles (including resolved CSS custom properties) are inlined as SVG
+// presentation attributes so the exported file renders identically in any viewer
+// without cockpit.css. Presentation attributes (unlike `style="..."`) are not
+// subject to the Content-Security-Policy `style-src` directive.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const INLINE_PROPERTIES = Object.freeze([
@@ -35,14 +37,13 @@ function cssVar(name, fallback) {
 
 function inlineStyles(source, target) {
   const computed = getComputedStyle(source);
-  const declarations = [];
   for (const property of INLINE_PROPERTIES) {
     const value = computed.getPropertyValue(property);
     if (value) {
-      declarations.push(`${property}:${value}`);
+      target.setAttribute(property, value);
     }
   }
-  target.setAttribute("style", declarations.join(";"));
+  target.removeAttribute("style");
   target.removeAttribute("class");
   target.removeAttribute("tabindex");
 }
@@ -51,10 +52,10 @@ function captionText(box, caption) {
   const text = document.createElementNS(SVG_NS, "text");
   text.setAttribute("x", String(box.x + 20));
   text.setAttribute("y", String(box.y + 28));
-  text.setAttribute(
-    "style",
-    `fill:${cssVar("--muted", "#8ea0bc")};font-family:${cssVar("--font-mono", "monospace")};font-size:12px;letter-spacing:0.08em`,
-  );
+  text.setAttribute("fill", cssVar("--muted", "#8ea0bc"));
+  text.setAttribute("font-family", cssVar("--font-mono", "monospace"));
+  text.setAttribute("font-size", "12px");
+  text.setAttribute("letter-spacing", "0.08em");
   text.textContent = caption;
   return text;
 }

@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from supply_radar.config import get_settings
+from supply_radar.config import DEFAULT_MAX_BODY_BYTES, get_settings
 from supply_radar.engine.diff import diff_analyses
-from supply_radar.engine.models import (
-    MAX_INPUT_BYTES,
-    SupplyInputTooLargeError,
-    SupplyParseError,
-)
+from supply_radar.engine.models import SupplyInputTooLargeError, SupplyParseError
 from supply_radar.engine.service import analyze_content, list_scenarios, scenario_detail
 from supply_radar.engine.whatif import simulate_whatif
 from supply_radar.mcp_http import MCP_PATH
@@ -44,9 +38,12 @@ DIFF_PATH = "/api/v1/diff"
 WHATIF_PATH = "/api/v1/whatif"
 # JSON string escaping can inflate the raw content, so the envelope cap is
 # deliberately looser than the content cap enforced by the engine.
-MAX_BODY_BYTES = MAX_INPUT_BYTES * 4
+MAX_BODY_BYTES = DEFAULT_MAX_BODY_BYTES
 # A diff carries two inline payloads (base and head).
 MAX_DIFF_BODY_BYTES = MAX_BODY_BYTES * 2
+# Per-route caps enforced (declared and streamed) by
+# ``supply_radar.http_security.BodySizeLimitMiddleware``; every other
+# POST/PUT/PATCH route falls back to ``Settings.max_body_bytes``.
 BODY_LIMITS: dict[str, int] = {
     ANALYZE_PATH: MAX_BODY_BYTES,
     SNAPSHOTS_PATH: MAX_BODY_BYTES,
@@ -230,24 +227,3 @@ def check_slopsquatting(
 ) -> SlopsquattingCheckResponse:
     """Check package names against the offline trusted registry snapshot."""
     return check_packages(payload.ecosystem, payload.packages)
-
-
-def _declared_length(request: Request) -> int | None:
-    raw = request.headers.get("content-length")
-    if raw is None or not raw.isdigit():
-        return None
-    return int(raw)
-
-
-async def body_size_guard(
-    request: Request, call_next: Callable[[Request], Awaitable[Response]]
-) -> Response:
-    """Reject oversized analyze/snapshot/diff/MCP bodies before they are read."""
-    limit = BODY_LIMITS.get(request.url.path)
-    declared = _declared_length(request)
-    if limit is not None and (declared or 0) > limit:
-        return JSONResponse(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            content={"detail": f"Request body exceeds {limit} bytes."},
-        )
-    return await call_next(request)
