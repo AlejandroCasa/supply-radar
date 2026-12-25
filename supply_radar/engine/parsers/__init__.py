@@ -1,10 +1,15 @@
-"""Format auto-detection and dispatch for the offline supply-chain parsers."""
+"""Format auto-detection and dispatch for the offline supply-chain parsers.
+
+Dispatch is driven by the declarative :mod:`registry` (one
+:class:`LockfileParser` entry per supported artifact); the functions below are
+the stable public API kept for backwards compatibility.
+"""
 
 from __future__ import annotations
 
-import posixpath
 import re
 from collections.abc import Callable
+from types import MappingProxyType
 
 from supply_radar.engine.models import (
     MAX_INPUT_BYTES,
@@ -13,64 +18,32 @@ from supply_radar.engine.models import (
     SupplyInputTooLargeError,
     SupplyParseError,
 )
-from supply_radar.engine.parsers.cargo_lock import parse_cargo_lock
-from supply_radar.engine.parsers.cyclonedx import parse_cyclonedx
-from supply_radar.engine.parsers.dockerfile import parse_dockerfile
-from supply_radar.engine.parsers.github_actions import parse_github_actions
-from supply_radar.engine.parsers.go_mod import parse_go_mod
-from supply_radar.engine.parsers.package_lock import parse_package_lock
-from supply_radar.engine.parsers.pnpm_lock import parse_pnpm_lock
-from supply_radar.engine.parsers.poetry_lock import parse_poetry_lock
-from supply_radar.engine.parsers.requirements_txt import (
-    looks_like_requirements,
-    parse_requirements_txt,
+from supply_radar.engine.parsers.registry import (
+    PARSER_REGISTRY,
+    LockfileParser,
+    ParserSpec,
+    parser_for,
+    parser_for_path,
+    registered_formats,
 )
-from supply_radar.engine.parsers.spdx import parse_spdx
-from supply_radar.engine.parsers.uv_lock import parse_uv_lock
-from supply_radar.engine.parsers.yarn_lock import parse_yarn_lock
+from supply_radar.engine.parsers.requirements_txt import looks_like_requirements
 
-__all__ = ["detect_format", "enforce_size_limit", "parse_supply_input"]
+__all__ = [
+    "PARSER_REGISTRY",
+    "LockfileParser",
+    "ParserSpec",
+    "detect_format",
+    "enforce_size_limit",
+    "parse_supply_input",
+    "parser_for",
+    "parser_for_path",
+    "registered_formats",
+]
 
-_PARSERS: dict[InputFormat, Callable[[str], ParsedGraph]] = {
-    InputFormat.UV_LOCK: parse_uv_lock,
-    InputFormat.PACKAGE_LOCK: parse_package_lock,
-    InputFormat.CYCLONEDX_JSON: parse_cyclonedx,
-    InputFormat.DOCKERFILE: parse_dockerfile,
-    InputFormat.PNPM_LOCK: parse_pnpm_lock,
-    InputFormat.YARN_LOCK: parse_yarn_lock,
-    InputFormat.POETRY_LOCK: parse_poetry_lock,
-    InputFormat.REQUIREMENTS_TXT: parse_requirements_txt,
-    InputFormat.GO_MOD: parse_go_mod,
-    InputFormat.CARGO_LOCK: parse_cargo_lock,
-    InputFormat.SPDX_JSON: parse_spdx,
-    InputFormat.GITHUB_ACTIONS: parse_github_actions,
-}
-_EXACT_FILENAMES: dict[str, InputFormat] = {
-    "uv.lock": InputFormat.UV_LOCK,
-    "package-lock.json": InputFormat.PACKAGE_LOCK,
-    "npm-shrinkwrap.json": InputFormat.PACKAGE_LOCK,
-    "bom.json": InputFormat.CYCLONEDX_JSON,
-    "sbom.json": InputFormat.CYCLONEDX_JSON,
-    "dockerfile": InputFormat.DOCKERFILE,
-    "containerfile": InputFormat.DOCKERFILE,
-    "pnpm-lock.yaml": InputFormat.PNPM_LOCK,
-    "yarn.lock": InputFormat.YARN_LOCK,
-    "poetry.lock": InputFormat.POETRY_LOCK,
-    "requirements.txt": InputFormat.REQUIREMENTS_TXT,
-    "go.mod": InputFormat.GO_MOD,
-    "cargo.lock": InputFormat.CARGO_LOCK,
-    "spdx.json": InputFormat.SPDX_JSON,
-    "action.yml": InputFormat.GITHUB_ACTIONS,
-    "action.yaml": InputFormat.GITHUB_ACTIONS,
-}
-_SUFFIXES: tuple[tuple[str, InputFormat], ...] = (
-    (".cdx.json", InputFormat.CYCLONEDX_JSON),
-    (".spdx.json", InputFormat.SPDX_JSON),
-    (".dockerfile", InputFormat.DOCKERFILE),
+# Read-only ``InputFormat -> parse`` view derived from the registry (legacy).
+_PARSERS: MappingProxyType[InputFormat, Callable[[str], ParsedGraph]] = (
+    MappingProxyType({spec.input_format: spec.parse_fn for spec in PARSER_REGISTRY})
 )
-_WORKFLOW_DIR = "/.github/workflows/"
-_YAML_SUFFIXES = (".yml", ".yaml")
-_REQUIREMENTS_SUFFIXES = (".txt", ".in")
 
 _DOCKER_FROM = re.compile(r"^[ \t]*FROM[ \t]+\S", re.IGNORECASE | re.MULTILINE)
 _UV_PACKAGE = re.compile(r"^\[\[package\]\][ \t]*$", re.MULTILINE)
@@ -108,27 +81,9 @@ def detect_format(content: str, filename: str | None = None) -> InputFormat:
     return detected
 
 
-def _from_path(path: str, base: str) -> InputFormat | None:
-    if _WORKFLOW_DIR in f"/{path}" and base.endswith(_YAML_SUFFIXES):
-        return InputFormat.GITHUB_ACTIONS
-    in_requirements_dir = "/requirements/" in f"/{path}"
-    named_requirements = base.startswith("requirements") or in_requirements_dir
-    if named_requirements and base.endswith(_REQUIREMENTS_SUFFIXES):
-        return InputFormat.REQUIREMENTS_TXT
-    return None
-
-
 def _from_filename(filename: str) -> InputFormat | None:
-    path = filename.replace("\\", "/").lower()
-    base = posixpath.basename(path)
-    if base in _EXACT_FILENAMES:
-        return _EXACT_FILENAMES[base]
-    if base.startswith("dockerfile."):
-        return InputFormat.DOCKERFILE
-    for suffix, input_format in _SUFFIXES:
-        if base.endswith(suffix):
-            return input_format
-    return _from_path(path, base)
+    spec = parser_for_path(filename)
+    return None if spec is None else spec.input_format
 
 
 def _from_json(content: str) -> InputFormat | None:
@@ -189,7 +144,7 @@ def parse_supply_input(
     if not content.strip():
         raise SupplyParseError("Input content is empty.")
     resolved = input_format or detect_format(content, filename)
-    graph = _PARSERS[resolved](content)
+    graph = parser_for(resolved).parse(content)
     if not graph.packages:
         raise SupplyParseError(f"No packages found in {resolved.value} input.")
     return graph

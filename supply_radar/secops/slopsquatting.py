@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -24,6 +23,13 @@ from supply_radar.schemas import (
     SlopsquattingCheckResponse,
 )
 from supply_radar.secops.catalog import Normalization, TrustedCatalog, trusted_catalog
+from supply_radar.secops.name_index import SymSpellIndex
+from supply_radar.secops.name_index import (  # explicit re-exports (public API)
+    damerau_levenshtein as damerau_levenshtein,
+)
+from supply_radar.secops.name_index import (
+    deletion_variants as deletion_variants,
+)
 
 NameCategory = Literal["typosquatting", "ai_slopsquatting"]
 
@@ -68,57 +74,6 @@ def confusable_skeleton(name: str, homoglyphs: Mapping[str, str]) -> str:
     return "".join(homoglyphs.get(char, char) for char in folded)
 
 
-def damerau_levenshtein(source: str, target: str) -> int:
-    """Return the unrestricted (true) Damerau-Levenshtein distance.
-
-    Implements the Lowrance-Wagner algorithm: insertions, deletions,
-    substitutions, and adjacent transpositions each cost 1, and unlike the
-    restricted "optimal string alignment" variant a transposed pair may be
-    edited again (``"ca" -> "abc"`` is 2, not 3).
-    """
-    if source == target:
-        return 0
-    if not source or not target:
-        return len(source) + len(target)
-    infinity = len(source) + len(target)
-    width = len(target) + 2
-    matrix: list[list[int]] = [
-        [infinity] * width,
-        [infinity, *range(len(target) + 1)],
-    ]
-    matrix.extend(
-        [infinity, row] + [0] * len(target) for row in range(1, len(source) + 1)
-    )
-    last_row: dict[str, int] = {}
-    for row in range(1, len(source) + 1):
-        _fill_row(source, target, matrix, row, last_row)
-        last_row[source[row - 1]] = row
-    return matrix[-1][-1]
-
-
-def _fill_row(
-    source: str,
-    target: str,
-    matrix: list[list[int]],
-    row: int,
-    last_row: dict[str, int],
-) -> None:
-    last_match_col = 0
-    for col in range(1, len(target) + 1):
-        prev_row = last_row.get(target[col - 1], 0)
-        prev_col = last_match_col
-        cost = 1
-        if source[row - 1] == target[col - 1]:
-            cost = 0
-            last_match_col = col
-        matrix[row + 1][col + 1] = min(
-            matrix[row][col] + cost,
-            matrix[row + 1][col] + 1,
-            matrix[row][col + 1] + 1,
-            matrix[prev_row][prev_col] + (row - prev_row) + (col - prev_col) - 1,
-        )
-
-
 def is_adjacent_transposition(source: str, target: str) -> bool:
     """Return ``True`` when ``source`` equals ``target`` with one adjacent swap."""
     if len(source) != len(target):
@@ -143,22 +98,6 @@ def max_distance_for(length: int) -> int:
     return 1 if length <= 5 else _MAX_DISTANCE
 
 
-def deletion_variants(word: str, depth: int) -> frozenset[str]:
-    """Return ``word`` plus every string reachable by up to ``depth`` deletions.
-
-    Two strings within Damerau-Levenshtein distance ``k`` always share a
-    variant reachable by at most ``k`` deletions from each side (an adjacent
-    transposition costs one deletion per side), so this symmetric-delete index
-    yields an exact candidate superset before the full distance is computed.
-    """
-    variants = {word}
-    frontier = {word}
-    for _ in range(depth):
-        frontier = {w[:i] + w[i + 1 :] for w in frontier for i in range(len(w))}
-        variants |= frontier
-    return frozenset(variants)
-
-
 # --------------------------------------------------------------------------- #
 # Trusted ecosystem index
 # --------------------------------------------------------------------------- #
@@ -172,7 +111,7 @@ class EcosystemIndex:
     normalization: Normalization
     trusted: frozenset[str]
     by_skeleton: Mapping[str, str]
-    by_deletion: Mapping[str, tuple[str, ...]]
+    names: SymSpellIndex
     longest: int
     anchors: tuple[str, ...]
     homoglyphs: Mapping[str, str]
@@ -199,22 +138,19 @@ def _catalog_index(catalog: TrustedCatalog, ecosystem: str) -> EcosystemIndex | 
 
 
 def build_index(catalog: TrustedCatalog, key: str) -> EcosystemIndex:
-    """Build the normalized, skeleton, and length indexes for ``key``."""
+    """Build the normalized, skeleton, and SymSpell indexes for ``key``."""
     entry = catalog.ecosystems[key]
     trusted = sorted({normalize_name(p, entry.normalization) for p in entry.packages})
     by_skeleton: dict[str, str] = {}
-    by_deletion: defaultdict[str, list[str]] = defaultdict(list)
     for name in trusted:
         by_skeleton.setdefault(confusable_skeleton(name, catalog.homoglyphs), name)
-        for variant in deletion_variants(name, max_distance_for(len(name))):
-            by_deletion[variant].append(name)
     anchors = catalog.hallucination.anchors.get(key, ())
     return EcosystemIndex(
         ecosystem=key,
         normalization=entry.normalization,
         trusted=frozenset(trusted),
         by_skeleton=MappingProxyType(by_skeleton),
-        by_deletion=MappingProxyType({k: tuple(v) for k, v in by_deletion.items()}),
+        names=SymSpellIndex.build(trusted, max_distance_for),
         longest=max(len(name) for name in trusted),
         anchors=tuple(sorted(normalize_name(a, entry.normalization) for a in anchors)),
         homoglyphs=MappingProxyType(dict(catalog.homoglyphs)),
@@ -301,19 +237,14 @@ def confusable_signal(index: EcosystemIndex, normalized: str) -> NameSignal | No
 
 
 def closest_trusted(index: EcosystemIndex, normalized: str) -> tuple[int, str] | None:
-    """Return ``(distance, name)`` of the closest trusted name within budget."""
+    """Return ``(distance, name)`` of the closest trusted name within budget.
+
+    Answered by the length-bucketed SymSpell index; results are identical to a
+    brute-force Damerau-Levenshtein scan over every trusted name.
+    """
     if len(normalized) > index.longest + _MAX_DISTANCE:
         return None
-    candidates: set[str] = set()
-    for variant in deletion_variants(normalized, _MAX_DISTANCE):
-        candidates.update(index.by_deletion.get(variant, ()))
-    best: tuple[int, str] | None = None
-    for candidate in sorted(candidates):
-        distance = damerau_levenshtein(normalized, candidate)
-        budget = max_distance_for(len(candidate))
-        if distance <= budget and (best is None or (distance, candidate) < best):
-            best = (distance, candidate)
-    return best
+    return index.names.closest(normalized)
 
 
 def distance_signal(index: EcosystemIndex, normalized: str) -> NameSignal | None:

@@ -423,6 +423,19 @@ def _share(count: int, total: int) -> str:
     return f"{100 * count / total:.1f}%" if total else "0.0%"
 
 
+def _artifact_section(analysis: AnalyzeResponse) -> list[str]:
+    """Artifacts merged by a directory scan, in deterministic path order."""
+    rows = [
+        [_code(item.path), _cell(item.input_format.value), str(item.package_count)]
+        for item in analysis.artifacts
+    ]
+    return [
+        f"### Scanned artifacts ({len(rows)})",
+        "",
+        *_table(("Artifact", "Format", "Nodes"), rows),
+    ]
+
+
 def _license_section(breakdown: LicenseBreakdown) -> list[str]:
     rows = [
         [
@@ -572,6 +585,8 @@ def render_pr_brief(
         [render_summary_svg(analysis, gate_report, artifact_uri)],
         _gate_section(gate_report),
     ]
+    if analysis.artifacts:
+        sections.append(_artifact_section(analysis))
     if suppressions is not None:
         sections.append(_suppression_section(suppressions))
     sections += [

@@ -93,6 +93,8 @@ class PackageRecord:
     direct_url: str | None = None
     sdist_only: bool = False
     install_scripts: tuple[str, ...] = ()
+    # Repository-relative artifacts declaring this node (directory scans only).
+    artifacts: tuple[str, ...] = ()
 
     def classified_scope(self, input_format: InputFormat) -> DependencyScope:
         """Explicit ``dependency_scope`` or one derived from the raw ``scope``."""

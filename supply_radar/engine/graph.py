@@ -165,6 +165,7 @@ def _build_node(
         direct_url=record.direct_url,
         sdist_only=record.sdist_only,
         install_scripts=record.install_scripts,
+        artifacts=record.artifacts,
     )
 
 

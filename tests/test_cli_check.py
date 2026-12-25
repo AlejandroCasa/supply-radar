@@ -356,8 +356,11 @@ def test_missing_target(workspace: Path, capsys: CaptureFixture) -> None:
 
 
 def test_directory_target(workspace: Path, capsys: CaptureFixture) -> None:
+    # Directories are repository scans; one without artifacts still exits 2.
     (workspace / "adir").mkdir()
-    _assert_usage_error(_check("adir"), capsys, "input file not found")
+    _assert_usage_error(
+        _check("adir"), capsys, "no supported supply-chain artifacts found"
+    )
 
 
 def test_missing_base(workspace: Path, capsys: CaptureFixture) -> None:

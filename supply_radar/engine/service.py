@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from supply_radar.engine.graph import analyze_graph
 from supply_radar.engine.models import InputFormat
 from supply_radar.engine.parsers import parse_supply_input
+from supply_radar.engine.repository import parse_repository
 from supply_radar.engine.scenarios import SCENARIOS, Scenario, get_scenario
 from supply_radar.schemas import (
     AnalyzeResponse,
@@ -36,6 +38,24 @@ def analyze_content(
     """
     parsed = parse_supply_input(content, input_format, filename)
     return audit_analysis(analyze_graph(parsed, filename), catalogs, source_imports)
+
+
+def analyze_directory(
+    path: str | Path,
+    catalogs: AuditCatalogs = DEFAULT_CATALOGS,
+    source_imports: SourceImports | None = None,
+) -> AnalyzeResponse:
+    """Discover every artifact under ``path`` and audit one unified graph.
+
+    Shared by the CLI (``supply-radar check <dir>``) and any future API/MCP
+    surface so discovery and merge logic live in exactly one place. Raises
+    :class:`~supply_radar.engine.repository.RepositoryScanError` (a
+    ``SupplyParseError``) when the directory holds no supported artifact.
+    """
+    repository = parse_repository(Path(path))
+    analysis = analyze_graph(repository.graph, repository.root.name or None)
+    analysis = analysis.model_copy(update={"artifacts": repository.artifacts})
+    return audit_analysis(analysis, catalogs, source_imports)
 
 
 def scenario_summary(scenario: Scenario) -> ScenarioSummary:

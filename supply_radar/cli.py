@@ -2,6 +2,9 @@
 
 ``supply-radar check <target>`` analyzes a lockfile/SBOM/Dockerfile fully
 offline, evaluates opt-in CI gates, and emits text/JSON/SARIF/Markdown output.
+A directory target (``supply-radar check .``) discovers every supported
+artifact in the repository and merges them into one unified graph; a
+directory with no supported artifact exits ``2``.
 ``--osv-bundle`` / ``--trusted-catalog`` (or ``SUPPLY_OSV_BUNDLE`` /
 ``SUPPLY_TRUSTED_CATALOG``) swap in local custom catalogs; ``check`` never
 touches the network.
@@ -43,7 +46,7 @@ from supply_radar import __version__, mcp_stdio
 from supply_radar.config import get_settings
 from supply_radar.engine.diff import diff_analyses
 from supply_radar.engine.models import MAX_INPUT_BYTES, InputFormat, SupplyParseError
-from supply_radar.engine.service import analyze_content
+from supply_radar.engine.service import analyze_content, analyze_directory
 from supply_radar.exporters.brief import render_pr_brief
 from supply_radar.exporters.sarif import to_sarif_json
 from supply_radar.schemas import (
@@ -145,7 +148,8 @@ def _add_check_parser(
     check.add_argument(
         "target",
         type=Path,
-        help="Path to uv.lock, package-lock.json, Dockerfile, or CycloneDX JSON.",
+        help="Lockfile/SBOM/Dockerfile/workflow path, or a repository directory "
+        "(e.g. '.') whose supported artifacts are merged into one graph.",
     )
     check.add_argument("--format", choices=FORMAT_CHOICES, default="auto")
     check.add_argument(
@@ -386,13 +390,37 @@ def _read_input(path: Path) -> str:
         raise CheckInputError(f"cannot read {path}: {exc}") from exc
 
 
+def load_directory(
+    path: Path,
+    input_format: InputFormat | None,
+    catalogs: AuditCatalogs = DEFAULT_CATALOGS,
+    source_imports: SourceImports | None = None,
+) -> AnalyzeResponse:
+    """Discover and merge every artifact under directory ``path`` offline."""
+    if input_format is not None:
+        raise CheckInputError(
+            f"{path}: --format cannot be combined with a directory target "
+            "(formats are detected per artifact)"
+        )
+    try:
+        return analyze_directory(path, catalogs, source_imports)
+    except SupplyParseError as exc:
+        raise CheckInputError(str(exc)) from exc
+
+
 def load_analysis(
     path: Path,
     input_format: InputFormat | None,
     catalogs: AuditCatalogs = DEFAULT_CATALOGS,
     source_imports: SourceImports | None = None,
 ) -> AnalyzeResponse:
-    """Read and analyze ``path`` offline; failures raise :class:`CheckInputError`."""
+    """Read and analyze ``path`` offline; failures raise :class:`CheckInputError`.
+
+    A directory ``path`` is scanned as a repository: every supported artifact
+    is discovered and merged into one unified graph.
+    """
+    if path.is_dir():
+        return load_directory(path, input_format, catalogs, source_imports)
     content = _read_input(path)
     try:
         return analyze_content(
@@ -478,7 +506,9 @@ def load_baseline(
     catalogs: AuditCatalogs,
     source_imports: SourceImports | None,
 ) -> AnalyzeResponse:
-    """Load ``--base`` as a SupplyRadar JSON snapshot or analyze it as an input."""
+    """Load ``--base`` as a JSON snapshot, an input file, or a directory scan."""
+    if path.is_dir():
+        return load_directory(path, input_format, catalogs, source_imports)
     snapshot = baseline_snapshot(_read_input(path), path)
     if snapshot is not None:
         return snapshot
@@ -677,13 +707,29 @@ def registry_line(analysis: AnalyzeResponse) -> str | None:
     return f"Registry verification: {detail}"
 
 
+def format_label(analysis: AnalyzeResponse) -> str:
+    """Input format label, or the artifact count of a repository scan."""
+    if not analysis.artifacts:
+        return analysis.input_format.value
+    return f"repository: {len(analysis.artifacts)} artifacts"
+
+
+def artifact_lines(analysis: AnalyzeResponse) -> list[str]:
+    """One line per artifact merged by a directory scan (empty otherwise)."""
+    return [
+        f"  - {item.path} ({item.input_format.value}, {item.package_count} nodes)"
+        for item in analysis.artifacts
+    ]
+
+
 def render_text(result: CheckResult) -> str:
     """Render a concise human-readable check summary."""
     analysis = result.analysis
     summary = analysis.summary
     lines = [
         f"SupplyRadar {__version__} check: {result.artifact_uri} "
-        f"({analysis.input_format.value})",
+        f"({format_label(analysis)})",
+        *artifact_lines(analysis),
         f"Blast radius score: {summary.blast_radius_score}/100",
         f"Nodes: {summary.total_nodes} total, {summary.direct_count} direct, "
         f"{summary.transitive_count} transitive, {summary.unpinned_count} unpinned",

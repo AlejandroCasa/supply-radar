@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import posixpath
+from collections.abc import Callable
 from typing import Any
 
 from supply_radar import __version__
@@ -60,6 +62,7 @@ _CATEGORY_LABELS: dict[str, str] = {
 _ONLINE_CATEGORIES = frozenset({"registry_verification"})
 
 Json = dict[str, Any]
+Locator = Callable[[str | None], str]
 
 
 def sarif_level(severity: Severity) -> str:
@@ -231,7 +234,7 @@ def _result(rule_id: str, rule_index: int, level: str, message: str) -> Json:
 
 
 def _vulnerability_result(
-    item: VulnerabilityFinding, uri: str, rule_index: dict[str, int]
+    item: VulnerabilityFinding, locate: Locator, rule_index: dict[str, int]
 ) -> Json:
     result = _result(
         item.advisory_id,
@@ -239,7 +242,9 @@ def _vulnerability_result(
         sarif_level(item.severity),
         vulnerability_message(item),
     )
-    result["locations"] = [_location(uri, item.package_name, item.node_id)]
+    result["locations"] = [
+        _location(locate(item.node_id), item.package_name, item.node_id)
+    ]
     result["partialFingerprints"] = {
         FINGERPRINT_KEY: _fingerprint(item.advisory_id, item.node_id)
     }
@@ -261,7 +266,7 @@ def _vulnerability_result(
 
 def _finding_result(
     finding: SecurityFinding,
-    uri: str,
+    locate: Locator,
     rule_index: dict[str, int],
     direct_by_node: dict[str, bool],
 ) -> Json:
@@ -273,7 +278,9 @@ def _finding_result(
         sarif_level(finding.severity),
         finding_message(finding),
     )
-    result["locations"] = [_location(uri, finding.package, qualified)]
+    result["locations"] = [
+        _location(locate(finding.node_id), finding.package, qualified)
+    ]
     result["partialFingerprints"] = {FINGERPRINT_KEY: _fingerprint(rule_id, qualified)}
     result["properties"] = _compact(
         {
@@ -297,12 +304,12 @@ def _baseline_state(is_new: bool) -> str:
 
 def _vulnerability_results(
     analysis: AnalyzeResponse,
-    uri: str,
+    locate: Locator,
     rule_index: dict[str, int],
     diff: SupplyDiffResponse | None,
 ) -> list[Json]:
     results = [
-        _vulnerability_result(item, uri, rule_index)
+        _vulnerability_result(item, locate, rule_index)
         for item in analysis.vulnerabilities
     ]
     if diff is not None:
@@ -314,13 +321,13 @@ def _vulnerability_results(
 
 def _finding_results(
     analysis: AnalyzeResponse,
-    uri: str,
+    locate: Locator,
     rule_index: dict[str, int],
     diff: SupplyDiffResponse | None,
 ) -> list[Json]:
     direct_by_node = {node.id: node.direct for node in analysis.nodes}
     results = [
-        _finding_result(finding, uri, rule_index, direct_by_node)
+        _finding_result(finding, locate, rule_index, direct_by_node)
         for finding in analysis.findings
     ]
     if diff is not None:
@@ -368,6 +375,32 @@ def _attach_suppressions(
             result["suppressions"] = [index[key]]
 
 
+def artifact_path(base_uri: str, relpath: str) -> str:
+    """Join a repository-relative artifact path onto the scanned directory URI."""
+    return posixpath.normpath(posixpath.join(base_uri, relpath))
+
+
+def artifact_uris(analysis: AnalyzeResponse, uri: str) -> list[str]:
+    """Every analyzed artifact URI (one per merged artifact for directories)."""
+    if not analysis.artifacts:
+        return [uri]
+    return [artifact_path(uri, item.path) for item in analysis.artifacts]
+
+
+def artifact_locator(analysis: AnalyzeResponse, uri: str) -> Locator:
+    """Map a node id to the first artifact declaring it (else ``uri``)."""
+    by_node = {
+        node.id: artifact_path(uri, node.artifacts[0])
+        for node in analysis.nodes
+        if node.artifacts
+    }
+
+    def locate(node_id: str | None) -> str:
+        return by_node.get(node_id or "", uri)
+
+    return locate
+
+
 def _run_properties(
     analysis: AnalyzeResponse,
     diff: SupplyDiffResponse | None,
@@ -378,6 +411,8 @@ def _run_properties(
         "blast_radius_score": analysis.summary.blast_radius_score,
         "total_nodes": analysis.summary.total_nodes,
     }
+    if analysis.artifacts:
+        properties["artifacts"] = [item.path for item in analysis.artifacts]
     if diff is not None:
         properties["diff_verdict"] = diff.blast_radius_delta.verdict
         properties["score_delta"] = diff.blast_radius_delta.score_delta
@@ -403,13 +438,14 @@ def to_sarif(
     rules = build_rules(analysis)
     rule_index = {rule["id"]: index for index, rule in enumerate(rules)}
     index = _suppression_index(suppressions)
-    results = _vulnerability_results(analysis, uri, rule_index, diff)
+    locate = artifact_locator(analysis, uri)
+    results = _vulnerability_results(analysis, locate, rule_index, diff)
     _attach_suppressions(
         [("vulnerability", v.advisory_id, v.node_id) for v in analysis.vulnerabilities],
         results,
         index,
     )
-    finding_results = _finding_results(analysis, uri, rule_index, diff)
+    finding_results = _finding_results(analysis, locate, rule_index, diff)
     _attach_suppressions(
         [("finding", f.id, f.node_id) for f in analysis.findings],
         finding_results,
@@ -424,7 +460,9 @@ def to_sarif(
     }
     run: Json = {
         "tool": {"driver": driver},
-        "artifacts": [{"location": {"uri": uri}}],
+        "artifacts": [
+            {"location": {"uri": item}} for item in artifact_uris(analysis, uri)
+        ],
         "results": results,
         "properties": _run_properties(analysis, diff, suppressions),
     }

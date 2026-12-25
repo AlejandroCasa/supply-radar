@@ -84,6 +84,24 @@ class DependencyNode(BaseModel):
         default=(),
         description="npm lifecycle install hooks (or build markers) it executes.",
     )
+    artifacts: tuple[str, ...] = Field(
+        default=(),
+        description="Repository-relative artifacts declaring this node (directory "
+        "scans only; empty for single-file analyses).",
+    )
+
+
+class ScannedArtifact(BaseModel):
+    """One supply-chain artifact merged into a repository (directory) scan."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str = Field(description="POSIX path relative to the scanned directory.")
+    input_format: InputFormat
+    package_count: int = Field(ge=0)
+    roots: tuple[str, ...] = Field(
+        default=(), description="Artifact sub-root node ids in the unified graph."
+    )
 
 
 class DependencyEdge(BaseModel):
@@ -241,6 +259,10 @@ class AnalyzeResponse(BaseModel):
     findings: tuple[SecurityFinding, ...] = ()
     license_breakdown: LicenseBreakdown = Field(default_factory=LicenseBreakdown)
     vulnerabilities: tuple[VulnerabilityFinding, ...] = ()
+    artifacts: tuple[ScannedArtifact, ...] = Field(
+        default=(),
+        description="Artifacts merged by a directory scan (empty for single files).",
+    )
 
 
 class SlopsquattingCheckRequest(BaseModel):
