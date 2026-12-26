@@ -59,6 +59,12 @@ jobs:
       - name: Run test suite with zero warnings and >=85% branch coverage (Pytest)
         run: uv run pytest -v --cov=supply_radar --cov-report=term-missing --cov-fail-under=85
 
+      - name: Self-audit dogfooding (supply-radar check . on its own lockfile, Dockerfile, and CI)
+        run: make dogfood
+
+      - name: Wheel build and isolated offline CLI smoke (make wheel-smoke)
+        run: make wheel-smoke
+
   security-secrets:
     name: Secrets Hygiene (Gitleaks)
     runs-on: ubuntu-latest
