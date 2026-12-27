@@ -1,0 +1,47 @@
+# Aegis-MCP companion policy for SupplyRadar (prod; read-only, default-deny).
+version: 1
+server: supply-radar
+environment: prod
+mode: read-only
+default_action: deny
+allow_tools:
+- analyze_supply_chain
+- diff_lockfiles
+- check_slopsquatting
+- export_policy
+max_bytes:
+  request: 16777216
+  response: 33554432
+taint_rules:
+- id: lockfile-content-is-untrusted
+  tools:
+  - analyze_supply_chain
+  - diff_lockfiles
+  arguments:
+  - content
+  - base_content
+  - head_content
+  action: mark_untrusted
+- id: package-names-are-untrusted
+  tools:
+  - check_slopsquatting
+  arguments:
+  - packages
+  action: mark_untrusted
+- id: tool-output-never-executes
+  tools:
+  - analyze_supply_chain
+  - diff_lockfiles
+  - check_slopsquatting
+  - export_policy
+  outputs:
+  - content
+  - structuredContent
+  action: deny_instruction_following
+rate_limits:
+  requests_per_minute: 60
+  burst: 10
+supply_radar_gates:
+  max_risk_score: 60
+  fail_on_slopsquat: true
+  deny_licenses: []

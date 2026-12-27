@@ -1,0 +1,52 @@
+{
+  "mcpServers": {
+    "supply-radar": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${SUPPLY_RADAR_HOME}",
+        "supply-radar",
+        "mcp",
+        "--db-path",
+        "${SUPPLY_RADAR_DB_PATH}"
+      ],
+      "env": {
+        "SUPPLY_ENV": "production"
+      }
+    },
+    "supply-radar-aegis": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "aegis-mcp-gateway==1.0.0",
+        "aegis-mcp-wrap",
+        "--server-name",
+        "supply-radar",
+        "--agent-id",
+        "${AEGIS_AGENT_ID}",
+        "--environment",
+        "prod",
+        "--policy",
+        "${SUPPLY_RADAR_HOME}/plugins/supply-radar/examples/policies/aegis-companion-prod.yaml",
+        "--db-path",
+        "${AEGIS_DB_PATH}",
+        "--",
+        "uv",
+        "run",
+        "--directory",
+        "${SUPPLY_RADAR_HOME}",
+        "supply-radar",
+        "mcp",
+        "--db-path",
+        "${SUPPLY_RADAR_DB_PATH}"
+      ],
+      "env": {
+        "SUPPLY_ENV": "production",
+        "AEGIS_POLICY_MODE": "enforce",
+        "AEGIS_ENVIRONMENT": "prod",
+        "AEGIS_SIGNING_KEY_PATH": "${AEGIS_SIGNING_KEY_PATH}"
+      }
+    }
+  }
+}

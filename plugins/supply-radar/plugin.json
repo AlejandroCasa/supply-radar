@@ -1,0 +1,22 @@
+{
+  "name": "supply-radar",
+  "displayName": "SupplyRadar",
+  "version": "0.1.0",
+  "description": "Read-only, offline supply-chain MCP tools: lockfile/SBOM blast-radius analysis, PR dependency diffs, AI slopsquatting checks, and policy export. Pairs with BlastRadius-IaC and Aegis-MCP.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "AlejandroCasa"
+  },
+  "repository": "https://github.com/AlejandroCasa/supply-radar",
+  "license": "Apache-2.0",
+  "keywords": ["supply-chain", "sbom", "cyclonedx", "slopsquatting", "mcp", "read-only"],
+  "mcpServers": "mcp_config.json",
+  "skills": ["skills/supply-radar/SKILL.md"],
+  "rules": "rules/",
+  "suggestedPrompts": [
+    "Analyze this uv.lock with SupplyRadar and summarize the blast radius and reachable CVEs.",
+    "Diff the base and head package-lock.json of this PR and list newly introduced packages, CVEs, and license drift.",
+    "Check these package names for AI slopsquatting before I add them: reqeusts, fastapi-utils-pro, numpy.",
+    "Export a SupplyRadar Rego policy that fails above risk score 50 and denies AGPL licenses."
+  ]
+}

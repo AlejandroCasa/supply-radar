@@ -1,0 +1,25 @@
+# SupplyRadar self-audit (dogfooding) risk suppressions.
+#
+# Auto-loaded by `supply-radar check .` from the repository root. Every entry is
+# narrowed to one exact package version and expires: bumping the version or
+# letting the TTL lapse fails the gate again (fail-closed), forcing re-triage.
+suppressions:
+  - id: SR-SELF-001
+    category: typosquatting
+    package: httpx2
+    ecosystem: pypi
+    version: 2.18.1
+    justification: >-
+      Dev-only test dependency (Starlette 1.x TestClient transport). httpx2 is
+      the Pydantic-maintained successor of httpx (github.com/pydantic/httpx2),
+      pinned and hash-locked in uv.lock; the name-similarity signal is benign.
+    expires: 2027-06-30
+  - id: SR-SELF-002
+    category: typosquatting
+    package: httpcore2
+    ecosystem: pypi
+    version: 2.18.1
+    justification: >-
+      Transitive dev-only dependency of httpx2 (github.com/pydantic/httpx2),
+      pinned and hash-locked in uv.lock; the name-similarity signal is benign.
+    expires: 2027-06-30
