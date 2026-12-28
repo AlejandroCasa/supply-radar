@@ -71,7 +71,7 @@ def _active_package_dir(root: Path | None = None) -> str:
 def quality_gate_commands(
     package_dir: str | None = None,
 ) -> tuple[tuple[str, list[str]], ...]:
-    """Build L2 quality gate commands targeting the active package directory."""
+    """Build L3 quality gate commands targeting the active package directory."""
     pkg = package_dir or _active_package_dir()
     return (
         ("ruff", ["uv", "run", "--no-sync", "ruff", "check", "."]),
@@ -118,7 +118,7 @@ def quality_gate_commands(
                 "pytest",
                 "-q",
                 f"--cov={pkg}",
-                "--cov-fail-under=85",
+                "--cov-fail-under=90",
             ],
         ),
     )
@@ -233,7 +233,7 @@ def run_stop_gate(
     templates_dir: Path | None = None,
     static_dir: Path | None = None,
 ) -> tuple[int, str]:
-    """Run zero-emoji UI check and all L2 CTO Quality Gates."""
+    """Run zero-emoji UI check and all L3 CTO Quality Gates."""
     ui_ok, ui_violations = check_zero_emoji_ui(templates_dir, static_dir)
     if not ui_ok:
         return 2, f"[CTO Stop Gate Blocked: zero-emoji UI] {ui_violations}"
