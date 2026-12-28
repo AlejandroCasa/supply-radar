@@ -17,3 +17,12 @@ scripts
 policy
 .env
 .supply_claude_audit.jsonl
+build
+dist
+mutants
+.mutmut-cache
+.schemathesis
+redteam
+dast
+security
+node_modules

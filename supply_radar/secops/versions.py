@@ -54,6 +54,9 @@ _PRE_RANK = {
 }
 _FINAL_RANK = 3
 _DEV_ONLY_RANK = -1
+_FINAL_PRE: VersionKey = (_FINAL_RANK, 0)
+_DEV_ONLY_PRE: VersionKey = (_DEV_ONLY_RANK, 0)
+_NO_POST = -1
 _NO_DEV = 1 << 62
 
 _SEMVER = re.compile(
@@ -69,6 +72,11 @@ _SEMVER = re.compile(
     re.VERBOSE | re.IGNORECASE,
 )
 _LEADING_ZERO = re.compile(r"^0\d+$")
+# SemVer precedence: a release outranks any pre-release; numeric identifiers
+# sort below alphanumeric ones.
+_RELEASE_PRE: VersionKey = (1,)
+_NUMERIC_ID = 0
+_ALPHANUMERIC_ID = 1
 
 
 def _optional_int(raw: str | None) -> int:
@@ -78,7 +86,7 @@ def _optional_int(raw: str | None) -> int:
 def _pep440_pre(label: str | None, number: str | None, dev_only: bool) -> VersionKey:
     if label:
         return (_PRE_RANK[label], _optional_int(number))
-    return (_DEV_ONLY_RANK, 0) if dev_only else (_FINAL_RANK, 0)
+    return _DEV_ONLY_PRE if dev_only else _FINAL_PRE
 
 
 def pep440_key(version: str) -> VersionKey | None:
@@ -87,25 +95,29 @@ def pep440_key(version: str) -> VersionKey | None:
     if match is None:
         return None
     release = [int(part) for part in match["release"].split(".")]
-    while len(release) > 1 and release[-1] == 0:
+    while release[-1] == 0 and len(release) > 1:
         release.pop()
     post_raw = match["post_implicit"] or match["post_n"]
     has_post = match["post_implicit"] is not None or match["post_n"] is not None
     has_dev = match["dev_n"] is not None
     pre = _pep440_pre(match["pre_label"], match["pre_n"], has_dev and not has_post)
-    post = _optional_int(post_raw) if has_post else -1
+    post = _optional_int(post_raw) if has_post else _NO_POST
     dev = _optional_int(match["dev_n"]) if has_dev else _NO_DEV
     return (_optional_int(match["epoch"]), tuple(release), pre, post, dev)
 
 
 def _prerelease_key(raw: str | None) -> VersionKey | None:
     if raw is None:
-        return (1,)
+        return _RELEASE_PRE
     parts = raw.split(".")
     if any(_LEADING_ZERO.match(part) for part in parts):
         return None
+    # The kind tag differs first, so an int is never compared with a str.
     fields = tuple(
-        (0, int(part), "") if part.isdigit() else (1, 0, part.lower()) for part in parts
+        (_NUMERIC_ID, int(part))
+        if part.isdigit()
+        else (_ALPHANUMERIC_ID, part.casefold())
+        for part in parts
     )
     return (0, fields)
 

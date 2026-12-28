@@ -213,3 +213,43 @@ def test_compare_and_equality_helpers() -> None:
     assert not versions_equal("pypi", "1.0", None)
     assert versions_equal("pypi", None, None)
     assert not versions_equal("npm", "1.0.0", "1.0.1")
+
+
+# --------------------------------------------------------------------------- #
+# Mutation-hardening edge cases (`make mutation`)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("0", "0.0.0", 0),
+        ("0", "0.0.1", -1),
+        ("1", "1.0", 0),
+        ("1.0", "1.0.post0", -1),
+        ("1.0.post1", "1.0.post2", -1),
+        ("1.0-1", "1.0-2", -1),
+        ("1.0-2", "1.0.post2", 0),
+        ("1.0.dev1", "1.0a1", -1),
+        ("1.0.dev1", "1.0", -1),
+    ],
+)
+def test_pep440_zero_release_and_post_ordering(
+    left: str, right: str, expected: int
+) -> None:
+    assert compare_versions("pypi", left, right) == expected
+    assert compare_versions("pypi", right, left) == -expected
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "expected"),
+    [
+        ("1.0.0-1", "1.0.0-alpha", -1),
+        ("1.0.0-Alpha", "1.0.0-alpha", 0),
+        ("1.0.0-alpha.1", "1.0.0-alpha.beta", -1),
+        ("1.0.0-rc.1", "1.0.0", -1),
+    ],
+)
+def test_semver_identifier_kinds_and_case(left: str, right: str, expected: int) -> None:
+    assert compare_versions("npm", left, right) == expected
+    assert compare_versions("npm", right, left) == -expected

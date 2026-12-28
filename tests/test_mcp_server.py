@@ -345,7 +345,8 @@ def test_diff_lockfiles_missing_db_is_not_created(tmp_path: Path) -> None:
     arguments = {"base_snapshot_id": "a", "head_content": UV_LOCK}
     result = call_tool(server, "diff_lockfiles", arguments)
     assert result["isError"] is True
-    assert "not found" in result["content"][0]["text"]
+    assert result["content"][0]["text"] == "Snapshot database not found."
+    assert str(tmp_path) not in json.dumps(result)
     assert not db_path.exists()
     assert list(tmp_path.iterdir()) == []
 
@@ -371,7 +372,8 @@ def test_diff_lockfiles_unreadable_db(tmp_path: Path) -> None:
     arguments = {"base_snapshot_id": "a", "head_content": UV_LOCK}
     result = call_tool(McpServer(db_path), "diff_lockfiles", arguments)
     assert result["isError"] is True
-    assert "unreadable" in result["content"][0]["text"]
+    assert result["content"][0]["text"] == "Snapshot database is unreadable."
+    assert str(tmp_path) not in json.dumps(result)
 
 
 @pytest.mark.parametrize(

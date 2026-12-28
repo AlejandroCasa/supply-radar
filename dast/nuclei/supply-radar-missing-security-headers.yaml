@@ -1,0 +1,25 @@
+id: supply-radar-missing-security-headers
+
+info:
+  name: SupplyRadar - defensive response headers missing
+  author: supply-radar
+  severity: medium
+  description: >-
+    Every response (HTML cockpit, JSON API, OpenAPI document) must carry
+    nosniff, frame denial and a Content-Security-Policy.
+  tags: supply-radar,headers,misconfig
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/healthz"
+      - "{{BaseURL}}/openapi.json"
+    stop-at-first-match: true
+    matchers:
+      - type: dsl
+        dsl:
+          - "!contains(tolower(header), 'x-content-type-options: nosniff')"
+          - "!contains(tolower(header), 'x-frame-options: deny')"
+          - "!contains(tolower(header), 'content-security-policy:')"
+        condition: or

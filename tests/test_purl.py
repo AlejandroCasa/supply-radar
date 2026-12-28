@@ -288,3 +288,98 @@ def test_node_identity_uses_purl_then_falls_back() -> None:
     )
     assert node_identity("PyPI", "Markup_Safe", None) == ("pypi", "markup-safe")
     assert node_identity("npm", "a", "not-a-purl") == ("npm", "a")
+
+
+# --------------------------------------------------------------------------- #
+# Mutation-hardening edge cases (`make mutation`)
+# --------------------------------------------------------------------------- #
+
+
+def test_pypi_namespace_is_dropped_and_name_normalized() -> None:
+    purl = parse_purl("pkg:pypi/ns/Foo.Bar_baz@1.0")
+    assert purl.namespace is None
+    assert purl.to_string() == "pkg:pypi/foo-bar-baz@1.0"
+
+
+def test_docker_registry_trailing_slash_is_trimmed() -> None:
+    purl = parse_purl("pkg:docker/team/app?repository_url=ghcr.io/")
+    assert purl.to_string() == "pkg:oci/app?repository_url=ghcr.io/team/app"
+
+
+def test_oci_subpath_is_preserved() -> None:
+    purl = parse_purl("pkg:oci/nginx@sha256:abcdef0123#etc/nginx")
+    assert purl.subpath == "etc/nginx"
+    assert purl.to_string() == "pkg:oci/nginx@sha256:abcdef0123#etc/nginx"
+
+
+def test_single_character_name_keeps_its_version() -> None:
+    purl = parse_purl("pkg:pypi/a@1.0")
+    assert (purl.name, purl.version) == ("a", "1.0")
+
+
+def test_at_sign_after_slash_is_a_name_not_a_version() -> None:
+    purl = parse_purl("pkg:generic/ns/@scope")
+    assert (purl.namespace, purl.name, purl.version) == ("ns", "@scope", None)
+
+
+def test_trailing_slash_after_version_is_ignored() -> None:
+    purl = parse_purl("pkg:generic/foo@1.0/")
+    assert (purl.name, purl.version) == ("foo", "1.0")
+
+
+def test_qualifier_value_may_contain_equals_sign() -> None:
+    purl = parse_purl("pkg:generic/foo?checksum=sha256:ab=cd")
+    assert purl.qualifiers == (("checksum", "sha256:ab=cd"),)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("npm/left-pad", "Package URL 'npm/left-pad' must start with 'pkg:'."),
+        ("pkg:1bad/x", "Package URL 'pkg:1bad/x' has an invalid type."),
+        ("pkg:npm/", "Package URL 'pkg:npm/' has no name."),
+        (
+            "pkg:npm/x?=v",
+            "Invalid qualifier '=v' in package URL 'pkg:npm/x?=v'.",
+        ),
+    ],
+)
+def test_purl_errors_name_the_offending_input(text: str, message: str) -> None:
+    with pytest.raises(PurlError) as caught:
+        parse_purl(text)
+    assert str(caught.value) == message
+
+
+def test_github_action_subpath_keeps_every_segment() -> None:
+    built = build_purl("github-actions", "Owner/Repo/path/to/action", "v4")
+    assert built is not None
+    assert built.subpath == "path/to/action"
+    assert built.to_string() == "pkg:github/owner/repo@v4#path/to/action"
+
+
+@pytest.mark.parametrize(
+    ("ecosystem", "name"),
+    [("github-actions", "actions/checkout"), ("npm", "left-pad")],
+)
+def test_build_purl_keeps_caller_qualifiers(ecosystem: str, name: str) -> None:
+    built = build_purl(ecosystem, name, "1.0.0", (("arch", "x86_64"),))
+    assert built is not None
+    assert built.qualifiers == (("arch", "x86_64"),)
+
+
+def test_oci_purl_without_tag_has_no_qualifiers() -> None:
+    digest = "sha256:" + "a" * 64
+    assert oci_purl("nginx", None, digest) == f"pkg:oci/nginx@{digest}"
+    assert oci_purl("nginx", "", None) == "pkg:oci/nginx"
+
+
+def test_oci_purl_with_tag_and_registry() -> None:
+    assert (
+        oci_purl("ghcr.io/Team/App", "1.2", None)
+        == "pkg:oci/app?repository_url=ghcr.io/team/app&tag=1.2"
+    )
+
+
+def test_generic_names_keep_leading_and_trailing_case() -> None:
+    purl = parse_purl("pkg:generic/Xylophone/MaX@1.0/")
+    assert (purl.namespace, purl.name, purl.version) == ("Xylophone", "MaX", "1.0")

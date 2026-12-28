@@ -69,6 +69,7 @@ IGNORED_DIRECTORIES = frozenset(
         ".mypy_cache",
         ".ruff_cache",
         ".hypothesis",
+        "mutants",
         "dist",
         "build",
         "target",

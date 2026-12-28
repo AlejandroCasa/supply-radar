@@ -1,0 +1,31 @@
+# Reviewed guarddog threat findings in the locked RUNTIME dependency closure
+# (`make supply-chain` -> scripts/run_guarddog.py).
+#
+# Every entry is pinned to package AND version AND threat rule and needs a
+# written `reason`: upgrading a package invalidates its entry, so the new
+# release must be re-reviewed. `capability-*` signals are informational and
+# never gate; only `risks` (guarddog threat rules) do. Any unlisted risk fails.
+allow:
+  - package: pyyaml
+    version: "6.0.4"
+    rule: threat-runtime-dynamic-loader
+    reason: >-
+      __import__ inside FullConstructor/UnsafeConstructor for !!python/object
+      tags. SupplyRadar only calls yaml.safe_load (engine/parsers/_common.py,
+      secops/catalog.py, secops/catalog_sync.py, secops/suppressions.py), so
+      SafeLoader never reaches that code path; bandit B506 keeps it that way.
+
+  - package: idna
+    version: "3.22"
+    rule: threat-runtime-obfuscation-unicode
+    reason: >-
+      Matches the UTS #46 Unicode mapping table (idna/uts46data.py); the
+      "homoglyphs" are the normalization data the IDNA codec exists to apply.
+
+  - package: python-dotenv
+    version: "1.2.4"
+    rule: threat-filesystem-read
+    reason: >-
+      Reads `.env` files by design; required by pydantic-settings
+      (supply_radar/config.py env_file=".env") and uvicorn[standard]. The
+      local `.env` is gitignored and secret-scanned by gitleaks.

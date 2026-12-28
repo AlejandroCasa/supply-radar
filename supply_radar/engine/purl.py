@@ -44,6 +44,9 @@ _QUALIFIER_KEY = re.compile(r"^[a-z][a-z0-9._-]*$")
 _PEP503 = re.compile(r"[-_.]+")
 _DIGEST = re.compile(r"^[a-z0-9]+(?:[+._-][a-z0-9]+)*:[0-9a-f]{6,}$")
 _SAFE = ".-_~:"
+_QUALIFIER_SAFE = _SAFE + "/"
+_SLASH = "/"
+_OCI = "oci"
 _DOCKER_REGISTRIES = (
     "docker.io/",
     "index.docker.io/",
@@ -96,7 +99,7 @@ class PackageURL:
         if self.version:
             text += "@" + _quote(self.version)
         if self.qualifiers:
-            pairs = (f"{k}={_quote(v, _SAFE + '/')}" for k, v in self.qualifiers)
+            pairs = (f"{k}={_quote(v, _QUALIFIER_SAFE)}" for k, v in self.qualifiers)
             text += "?" + "&".join(pairs)
         if self.subpath:
             text += "#" + _quote_path(self.subpath)
@@ -201,13 +204,13 @@ def _oci_repository(purl: PackageURL) -> str:
     registry = purl.qualifier("repository_url")
     path = f"{purl.namespace}/{purl.name}" if purl.namespace else purl.name
     if purl.type == "docker":
-        return f"{registry.rstrip('/')}/{path}" if registry else path
+        return f"{registry.rstrip(_SLASH)}/{path}" if registry else path
     return registry or path
 
 
 def _canonical_oci(purl: PackageURL) -> PackageURL:
     repository = docker_repository(_oci_repository(purl))
-    name = repository.rsplit("/", 1)[-1]
+    name = repository.rpartition("/")[2]
     version, tag = purl.version, purl.qualifier("tag")
     if version is not None and not _DIGEST.match(version.lower()):
         version, tag = None, tag or version
@@ -278,7 +281,7 @@ def _split_scheme(text: str) -> str:
     scheme, separator, rest = text.strip().partition(":")
     if not separator or scheme.lower() != "pkg":
         raise PurlError(f"Package URL {text!r} must start with 'pkg:'.")
-    return rest.lstrip("/")
+    return rest.lstrip(_SLASH)
 
 
 def parse_purl(text: str) -> PackageURL:
@@ -345,9 +348,6 @@ def build_purl(
     if kind == "github":
         namespace, short, subpath = _github_parts(name.strip())
         raw = PackageURL(kind, short, namespace, version, qualifiers, subpath)
-    elif kind == "oci":
-        repository = (("repository_url", name.strip()),)
-        raw = PackageURL(kind, name, None, version, qualifiers + repository)
     else:
         namespace, _, short = name.strip().rpartition("/")
         raw = PackageURL(kind, short, namespace or None, version, qualifiers)
@@ -356,8 +356,8 @@ def build_purl(
 
 def oci_purl(name: str, tag: str | None, digest: str | None) -> str | None:
     """Canonical ``pkg:oci`` purl of an image reference (digest is the version)."""
-    qualifiers = (("tag", tag),) if tag else ()
-    built = build_purl("oci", name, digest, qualifiers)
+    # An empty ``tag`` qualifier is dropped by ``_canonical_oci``.
+    built = build_purl(_OCI, name, digest, (("tag", tag or ""),))
     return built.to_string() if built else None
 
 

@@ -14,8 +14,11 @@ from supply_radar.api import MAX_DIFF_BODY_BYTES, get_snapshot_store
 from supply_radar.engine.diff import (
     category_deltas,
     diff_analyses,
+    node_key,
     package_views,
     risk_verdict,
+    same_versions,
+    version_direction,
 )
 from supply_radar.engine.models import InputFormat
 from supply_radar.main import app
@@ -266,6 +269,8 @@ def test_package_view_without_license_is_unknown() -> None:
         (-5, 0, 0, "reduced_risk"),
         (-5, 1, 3, "increased_risk"),
         (0, 0, 2, "reduced_risk"),
+        (1, 0, 0, "increased_risk"),
+        (-1, 0, 0, "reduced_risk"),
     ],
 )
 def test_risk_verdict(
@@ -410,3 +415,103 @@ def test_diff_body_size_guard_rejects_oversized_requests(client: TestClient) -> 
         },
     )
     assert response.status_code == 413
+
+
+def test_diff_exclusive_source_error_matches_validation_schema(
+    client: TestClient,
+) -> None:
+    response = client.post("/api/v1/diff", json={"head_snapshot_id": "x"})
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["loc"] == ["body", "base"]
+    assert error["type"] == "value_error"
+    assert error["msg"] == "Provide exactly one of 'base' or 'base_snapshot_id'."
+
+
+# --------------------------------------------------------------------------- #
+# Mutation-hardening edge cases (`make mutation`)
+# --------------------------------------------------------------------------- #
+
+
+def test_node_key_prefers_the_canonical_purl_over_the_name() -> None:
+    aliased = node("alias").model_copy(update={"purl": "pkg:pypi/Real_Name@1.0.0"})
+    assert node_key(aliased) == ("pypi", "real-name")
+
+
+def test_unlisted_depth_zero_nodes_are_not_dependencies() -> None:
+    side = analysis([node("orphan-root", depth=0), node("dep")])
+    assert list(package_views(side)) == [("pypi", "dep")]
+
+
+@pytest.mark.parametrize(
+    ("ecosystem", "base", "head", "expected"),
+    [
+        ("pypi", ("1.0",), ("2.0",), "upgrade"),
+        ("pypi", ("2.0",), ("1.0",), "downgrade"),
+        ("pypi", ("1.0", "3.0"), ("0.5", "4.0"), "mixed"),
+        ("pypi", ("1.0",), ("1.0.0",), "unknown"),
+        ("pypi", ("not-a-version",), ("1.0",), "unknown"),
+        ("pypi", ("1.0",), ("not-a-version",), "unknown"),
+        ("pypi", ("1.0", "not-a-version"), ("2.0",), "unknown"),
+        ("pypi", (), ("2.0",), "unknown"),
+        ("npm", ("1.2.3",), ("1.10.0",), "upgrade"),
+    ],
+)
+def test_version_direction(
+    ecosystem: str, base: tuple[str, ...], head: tuple[str, ...], expected: str
+) -> None:
+    assert version_direction(ecosystem, base, head) == expected
+
+
+@pytest.mark.parametrize(
+    ("base", "head", "expected"),
+    [
+        (("1.0",), ("1.0.0",), True),
+        (("1.0", "2"), ("2.0.0", "1"), True),
+        (("1.0",), ("1.1",), False),
+        (("not-a-version",), ("1.0",), False),
+        (("1.0",), ("not-a-version",), False),
+    ],
+)
+def test_same_versions_is_ecosystem_aware(
+    base: tuple[str, ...], head: tuple[str, ...], expected: bool
+) -> None:
+    assert same_versions("pypi", base, head) is expected
+
+
+def test_version_changes_carry_direction_and_skip_equivalent_versions() -> None:
+    base = analysis([node("requests", "2.0"), node("idna", "3.0")])
+    head = analysis([node("requests", "2.31.0"), node("idna", "3.0.0")])
+    changes = diff_analyses(base, head).version_changes
+    assert [(c.name, c.direction) for c in changes] == [("requests", "upgrade")]
+
+
+def test_added_packages_carry_their_license() -> None:
+    result = diff_analyses(analysis([]), analysis([node("new", license="MIT")]))
+    assert result.added_packages[0].license == "MIT"
+    assert result.added_packages[0].license_category == "permissive"
+
+
+def test_same_category_spdx_change_is_still_reported() -> None:
+    base = analysis([node("pkg", license="MIT")])
+    head = analysis([node("pkg", license="Apache-2.0")])
+    changes = diff_analyses(base, head).license_drift.changes
+    assert [(c.base_license, c.head_license) for c in changes] == [
+        ("MIT", "Apache-2.0")
+    ]
+
+
+def test_added_non_permissive_change_names_the_head_license() -> None:
+    head = analysis([node("gpl-lib", license="GPL-3.0-only")])
+    (change,) = diff_analyses(analysis([]), head).license_drift.changes
+    assert (change.head_license, change.head_category) == ("GPL-3.0-only", "copyleft")
+
+
+def test_new_vulnerability_and_finding_both_count_as_introduced() -> None:
+    base = analysis([node("x")])
+    head = analysis(
+        [node("x")],
+        vulns=(vuln("GHSA-new", "x"),),
+        findings=(finding("typosquatting", "x"),),
+    )
+    assert diff_analyses(base, head).blast_radius_delta.verdict == "increased_risk"

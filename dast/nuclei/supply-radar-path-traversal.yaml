@@ -1,0 +1,24 @@
+id: supply-radar-path-traversal
+
+info:
+  name: SupplyRadar - path traversal to host files
+  author: supply-radar
+  severity: high
+  description: >-
+    Encoded ../ sequences against the static mount and the snapshot/scenario
+    id routes must never reach the container filesystem (/etc/passwd).
+  tags: supply-radar,lfi,traversal
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/static/..%2f..%2f..%2f..%2fetc%2fpasswd"
+      - "{{BaseURL}}/static/%2e%2e/%2e%2e/%2e%2e/%2e%2e/etc/passwd"
+      - "{{BaseURL}}/api/v1/snapshots/..%2f..%2f..%2f..%2fetc%2fpasswd"
+      - "{{BaseURL}}/api/v1/scenarios/..%2f..%2f..%2f..%2fetc%2fpasswd"
+    stop-at-first-match: true
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - "root:[x*]?:0:0:"

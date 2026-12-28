@@ -1,0 +1,41 @@
+id: supply-radar-error-disclosure
+
+info:
+  name: SupplyRadar - stack trace or internal path disclosure
+  author: supply-radar
+  severity: medium
+  description: >-
+    Hostile analyze / MCP payloads must be answered with structured errors,
+    never with Python tracebacks, interpreter paths, or SQLite internals.
+  tags: supply-radar,exposure,error
+
+http:
+  - raw:
+      - |
+        POST /api/v1/analyze HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"content": "version = 1\n[[package]]\nname = \"x\nsource = {{{", "input_format": "uv.lock"}
+      - |
+        POST /api/v1/analyze HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"content": "lockfileVersion: '9.0'\npackages: &a [*a, *a]\n", "input_format": "pnpm-lock.yaml"}
+      - |
+        POST /mcp HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "diff_lockfiles", "arguments": {"base_snapshot_id": "../../etc/passwd", "head_snapshot_id": "x"}}}
+    stop-at-first-match: true
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Traceback (most recent call last)"
+          - "File \"/app/"
+          - "site-packages/"
+          - "sqlite3.OperationalError"
+        condition: or

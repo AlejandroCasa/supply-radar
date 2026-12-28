@@ -135,12 +135,14 @@ def analyze_supply_chain(args: AnalyzeArgs, _ctx: ToolContext) -> JsonObject:
 def _snapshot_analysis(snapshot_id: str, ctx: ToolContext) -> AnalyzeResponse:
     if ctx.db_path is None:
         raise ToolError("Snapshot lookups require a configured --db-path.")
+    # Messages are returned to MCP clients: never echo host paths or SQLite
+    # internals (the server-side traceback keeps the cause via ``from``).
     try:
         detail = read_only_snapshot(ctx.db_path, snapshot_id)
     except SnapshotDatabaseMissingError as exc:
-        raise ToolError(str(exc)) from exc
+        raise ToolError("Snapshot database not found.") from exc
     except sqlite3.Error as exc:
-        raise ToolError(f"Snapshot database is unreadable: {exc}") from exc
+        raise ToolError("Snapshot database is unreadable.") from exc
     if detail is None:
         raise ToolError(f"Unknown snapshot '{snapshot_id}'.")
     return detail.analysis

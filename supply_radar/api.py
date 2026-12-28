@@ -6,6 +6,7 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.exceptions import RequestValidationError
 
 from supply_radar.config import DEFAULT_MAX_BODY_BYTES, get_settings
 from supply_radar.engine.diff import diff_analyses
@@ -65,7 +66,11 @@ def get_scenarios() -> ScenarioListResponse:
     return list_scenarios()
 
 
-@router.get("/scenarios/{scenario_id}", response_model=ScenarioDetailResponse)
+@router.get(
+    "/scenarios/{scenario_id}",
+    response_model=ScenarioDetailResponse,
+    responses={404: {"description": "Unknown scenario"}},
+)
 def get_scenario_detail(scenario_id: str) -> ScenarioDetailResponse:
     """Analyze a built-in scenario and return its graph and input preview."""
     detail = scenario_detail(scenario_id)
@@ -102,6 +107,13 @@ def analyze_or_http(payload: AnalyzeRequest) -> AnalyzeResponse:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
+
+
+def exclusive_source_error(loc: str, message: str) -> RequestValidationError:
+    """``422`` whose body matches the documented ``HTTPValidationError`` schema."""
+    return RequestValidationError(
+        [{"loc": ["body", loc], "msg": message, "type": "value_error"}]
+    )
 
 
 def _not_found(snapshot_id: str) -> HTTPException:
@@ -162,9 +174,8 @@ def resolve_side(
 ) -> AnalyzeResponse:
     """Resolve one diff side from exactly one inline payload or snapshot id."""
     if (inline is None) == (snapshot_id is None):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Provide exactly one of '{side}' or '{side}_snapshot_id'.",
+        raise exclusive_source_error(
+            side, f"Provide exactly one of '{side}' or '{side}_snapshot_id'."
         )
     if inline is not None:
         return analyze_or_http(inline)
@@ -190,9 +201,8 @@ def diff(payload: DiffRequest, store: StoreDep) -> SupplyDiffResponse:
 def resolve_whatif_source(payload: WhatIfRequest) -> AnalyzeResponse:
     """Resolve the What-If baseline from an inline input or a built-in scenario."""
     if (payload.base is None) == (payload.scenario_id is None):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Provide exactly one of 'base' or 'scenario_id'.",
+        raise exclusive_source_error(
+            "base", "Provide exactly one of 'base' or 'scenario_id'."
         )
     if payload.base is not None:
         return analyze_or_http(payload.base)
@@ -220,6 +230,7 @@ def whatif(payload: WhatIfRequest) -> WhatIfResponse:
 @router.post(
     "/slopsquatting/check",
     response_model=SlopsquattingCheckResponse,
+    responses={400: {"description": "Malformed JSON body"}},
     tags=["secops"],
 )
 def check_slopsquatting(

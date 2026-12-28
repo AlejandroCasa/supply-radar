@@ -54,6 +54,8 @@ dev = [
     "radon>=6.0.1",
     "pip-audit>=2.7.3",
     "types-defusedxml>=0.7.0",
+    "schemathesis>=4.0.0",
+    "mutmut>=3.3.0",
 ]
 
 [project.scripts]
@@ -80,6 +82,9 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101", "S105", "S106"]
+# L3 gate runners shell out with fixed, list-form argv only (never shell=True).
+"scripts/l3_runtime.py" = ["S603", "S607"]
+"scripts/run_*.py" = ["S603", "S607"]
 "scripts/claude_supply_guard.py" = ["S603"]
 
 [tool.mypy]
@@ -104,4 +109,21 @@ source = ["supply_radar"]
 
 [tool.coverage.report]
 show_missing = true
-fail_under = 85
+fail_under = 90
+
+# Scoped mutation testing (`make mutation`, scripts/run_mutation.py) over the
+# deterministic identity / version / diff core. Every mutant must be killed.
+[tool.mutmut]
+source_paths = ["supply_radar"]
+only_mutate = [
+    "supply_radar/engine/purl.py",
+    "supply_radar/secops/versions.py",
+    "supply_radar/engine/diff.py",
+]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "-W", "error"]
+pytest_add_cli_args_test_selection = [
+    "tests/test_purl.py",
+    "tests/test_versions.py",
+    "tests/test_diff_engine.py",
+]
+use_git_change_detection = false

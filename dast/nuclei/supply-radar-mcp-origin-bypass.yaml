@@ -1,0 +1,25 @@
+id: supply-radar-mcp-origin-bypass
+
+info:
+  name: SupplyRadar - MCP Streamable HTTP accepts a foreign Origin
+  author: supply-radar
+  severity: high
+  description: >-
+    /mcp must reject non-loopback Origin headers (DNS-rebinding protection)
+    before any JSON-RPC message, including initialize, is dispatched.
+  tags: supply-radar,mcp,dns-rebinding
+
+http:
+  - raw:
+      - |
+        POST /mcp HTTP/1.1
+        Host: {{Hostname}}
+        Origin: http://attacker.example
+        Content-Type: application/json
+
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "dast", "version": "1.0.0"}}}
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "\"protocolVersion\""

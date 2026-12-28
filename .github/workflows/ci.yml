@@ -1,4 +1,12 @@
-name: CI — L2 Quality, Supply-Chain & Container Verification
+name: CI — L3 Quality, Security, Dynamic & Container Verification
+
+# 1:1 local-to-CI parity: every gate `run:` line below is a verbatim recipe
+# line of the matching Makefile target (enforced by tests/test_ci_parity.py).
+# External scanners are installed by scripts/install_l3_tool.py from pinned
+# GitHub release assets verified against their published SHA-256 manifests;
+# Python/Node tools run pinned through uv.lock, `uvx` or `npx <tool>@<version>`.
+# Every action is pinned to a full commit SHA. Red-team / DAST / fuzzing run
+# 100% offline with zero paid-LLM credentials.
 
 on:
   push:
@@ -9,10 +17,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  quality-l2:
-    name: L2 Backend QA, Strict Typing, Complexity, SAST/SCA & Coverage (>=85%)
+  quality-l3:
+    name: quality-l3 (lint, types, complexity, SAST/SCA, coverage >= 90%)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -28,63 +41,80 @@ jobs:
           enable-cache: true
           python-version: "3.12"
 
-      - name: Verify lockfile and sync frozen dependencies
+      - name: Verify lockfile and sync frozen dependencies — make check / make install
         run: |
           uv lock --check
           uv sync --frozen
 
-      - name: Lint and format check (Ruff)
+      - name: Lint and format check (Ruff) — make check
         run: |
           uv run ruff check .
           uv run ruff format --check .
 
-      - name: Strict static type check (Mypy)
+      - name: Strict static type check (Mypy) — make check
         run: uv run mypy --strict supply_radar tests scripts
 
-      - name: Cyclomatic complexity gate (Xenon B/A/A)
+      - name: Cyclomatic complexity gate (Xenon B/A/A) — make check
         run: uv run xenon --max-absolute B --max-modules A --max-average A supply_radar/
 
-      - name: Fast SAST security scan (Bandit)
+      - name: Fast SAST security scan (Bandit) — make check
         run: uv run bandit -c pyproject.toml -r supply_radar/
 
-      - name: Semantic SAST security scan (Semgrep)
-        run: uvx semgrep scan --config p/python --config p/owasp-top-ten --error supply_radar/
+      - name: Semantic SAST (Semgrep), dependency audit (pip-audit), workflow audit (Zizmor) — make security
+        run: |
+          uvx zizmor .github/workflows/
+          uvx semgrep scan --config p/python --config p/owasp-top-ten --error supply_radar/
+          uv run pip-audit
 
-      - name: Dependency vulnerability audit (pip-audit)
-        run: uv run pip-audit
-
-      - name: Workflow security audit (Zizmor)
-        run: uvx zizmor .github/workflows/
-
-      - name: Run test suite with zero warnings and >=85% branch coverage (Pytest)
-        run: uv run pytest -v --cov=supply_radar --cov-report=term-missing --cov-fail-under=85
+      - name: Test suite, zero warnings, >= 90% branch coverage — make check
+        run: uv run pytest -q --cov=supply_radar --cov-fail-under=90
 
       - name: Self-audit dogfooding (supply-radar check . on its own lockfile, Dockerfile, and CI)
         run: make dogfood
 
-      - name: Wheel build and isolated offline CLI smoke (make wheel-smoke)
+      - name: Wheel build and isolated offline CLI smoke
         run: make wheel-smoke
 
-  security-secrets:
-    name: Secrets Hygiene (Gitleaks)
+  security-l3:
+    name: security-l3 (gitleaks, osv-scanner, guarddog, syft CycloneDX SBOM)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (full history for gitleaks)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Detect leaked secrets (Gitleaks)
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
 
-  docker-hardening:
-    name: Hardened Multi-Stage Container, OPA Policy & Trivy Scan
+      - name: Sync frozen dependencies — make install
+        run: uv sync --frozen
+
+      - name: Install pinned, checksum-verified gitleaks / osv-scanner / syft
+        run: uv run python -m scripts.install_l3_tool gitleaks osv-scanner syft
+
+      - name: Secrets scan (gitleaks) — make secrets
+        run: gitleaks detect --no-banner --source .
+
+      - name: Lockfile SCA (osv-scanner) — make sca
+        run: osv-scanner scan source --lockfile=uv.lock
+
+      - name: Supply chain (guarddog + syft CycloneDX SBOM) — make supply-chain
+        run: |
+          uv run python -m scripts.run_guarddog
+          uv run python -m scripts.run_sbom
+
+  dynamic-l3:
+    name: dynamic-l3 (schemathesis, mutmut, promptfoo red-team)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -93,31 +123,66 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
-
-      - name: Verify Dockerfile with OPA/Rego policy (Conftest)
-        run: |
-          docker run --rm -v "${{ github.workspace }}:/project:ro" \
-            openpolicyagent/conftest:v0.56.0 test /project/Dockerfile --policy /project/policy/docker.rego
-
-      - name: Build production container image
-        run: docker build -t supply-radar:ci .
-
-      - name: Scan container image for CRITICAL/HIGH CVEs (Trivy)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
         with:
-          scan-type: "image"
-          image-ref: "supply-radar:ci"
-          severity: "CRITICAL,HIGH"
-          ignore-unfixed: true
-          exit-code: "1"
+          enable-cache: true
+          python-version: "3.12"
 
-      - name: Verify non-root UID 10001, excluded tests, and HEALTHCHECK policy
+      - name: Set up Node.js 22 (promptfoo runtime)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Sync frozen dependencies — make install
+        run: uv sync --frozen
+
+      - name: OpenAPI contract fuzz (schemathesis) — make api-fuzz
+        run: uv run python -m scripts.run_api_fuzz
+
+      - name: Scoped mutation testing (mutmut, 0 survivors) — make mutation
+        run: uv run python -m scripts.run_mutation
+
+      - name: MCP red-team suite (promptfoo, offline, no LLM keys) — make redteam
+        env:
+          PROMPTFOO_DISABLE_TELEMETRY: "1"
+        run: uv run python -m scripts.run_redteam
+
+  container-l3:
+    name: container-l3 (conftest, docker build, trivy image, nuclei DAST)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [quality-l3, security-l3]
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Sync frozen dependencies — make install
+        run: uv sync --frozen
+
+      - name: Install pinned, checksum-verified conftest / trivy / nuclei
+        run: uv run python -m scripts.install_l3_tool conftest trivy nuclei
+
+      - name: Dockerfile policy + non-root UID 10001, no /app/tests, HEALTHCHECK — make container-policy
         run: |
-          grep -q "uv sync --frozen --no-dev --no-install-project" Dockerfile
-          grep -q "USER appuser" Dockerfile
-          grep -q "HEALTHCHECK" Dockerfile
-          grep -q "/healthz" Dockerfile
-          test "$(docker run --rm --entrypoint id supply-radar:ci -u)" = "10001"
+          conftest test Dockerfile --policy policy/docker.rego
+          docker build -t supply-radar:ci .
+          docker run --rm --entrypoint id supply-radar:ci -u | grep -qx "10001"
           docker run --rm --entrypoint sh supply-radar:ci -c "test ! -d /app/tests"
+          docker inspect --format "{{json .Config.Healthcheck}}" supply-radar:ci | grep -q "/healthz"
+
+      - name: Container vulnerability scan (trivy image) — make trivy-image
+        run: trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 supply-radar:ci
+
+      - name: Live container DAST (nuclei + header baseline) — make dast
+        run: uv run python -m scripts.run_dast --image supply-radar:ci

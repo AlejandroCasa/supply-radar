@@ -94,8 +94,8 @@ def test_ci_actions_are_sha_pinned_with_least_privilege() -> None:
 
 
 def test_ci_runs_dogfood_and_wheel_smoke_after_frozen_sync() -> None:
-    """The L2 job self-audits and smoke-tests the wheel with a warm uv cache."""
-    runs = [step.get("run", "") for step in _workflow()["jobs"]["quality-l2"]["steps"]]
+    """The L3 job self-audits and smoke-tests the wheel with a warm uv cache."""
+    runs = [step.get("run", "") for step in _workflow()["jobs"]["quality-l3"]["steps"]]
     sync = next(i for i, run in enumerate(runs) if "uv sync --frozen" in run)
     assert runs.index("make dogfood") > sync
     assert runs.index("make wheel-smoke") > sync
