@@ -148,6 +148,36 @@ jobs:
           PROMPTFOO_DISABLE_TELEMETRY: "1"
         run: uv run python -m scripts.run_redteam
 
+  policy-l3:
+    name: policy-l3 (conftest k8s/ Rego hardening, trivy config k8s/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install uv and Python 3.12
+        uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Sync frozen dependencies — make install
+        run: uv sync --frozen
+
+      - name: Install pinned, checksum-verified conftest / trivy
+        run: uv run python -m scripts.install_l3_tool conftest trivy
+
+      - name: Kubernetes workload hardening policy (OPA/Rego) — make k8s-policy
+        run: conftest test k8s/ --policy policy/k8s.rego
+
+      - name: Kubernetes misconfiguration scan (trivy config) — make trivy-config
+        run: trivy config --severity CRITICAL,HIGH --exit-code 1 k8s/
+
   container-l3:
     name: container-l3 (conftest, docker build, trivy image, nuclei DAST)
     runs-on: ubuntu-latest

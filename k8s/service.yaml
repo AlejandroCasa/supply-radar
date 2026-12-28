@@ -1,0 +1,17 @@
+# SupplyRadar - cluster-internal Service (no external exposure).
+apiVersion: v1
+kind: Service
+metadata:
+  name: supply-radar
+  labels:
+    app.kubernetes.io/name: supply-radar
+    app.kubernetes.io/component: api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: supply-radar
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
+      protocol: TCP

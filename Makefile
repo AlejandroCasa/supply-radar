@@ -12,7 +12,7 @@
 .PHONY: install dev test check build wheel-smoke dogfood docker \
 	security secrets sca supply-chain sbom \
 	api-fuzz mutation redteam \
-	docker-ci container-policy trivy-image dast \
+	docker-ci container-policy trivy-image dast k8s-policy trivy-config \
 	check-l3 security-l3 l3 l3-tools clean-l3
 
 install:
@@ -109,6 +109,16 @@ dast:
 	docker build -t supply-radar:ci .
 	uv run python -m scripts.run_dast --image supply-radar:ci
 
+# --- Kubernetes manifest policy & misconfiguration scan -----------------------
+
+# OPA/Rego workload hardening (non-root, read-only rootfs, ALL caps dropped,
+# limits, probes, pinned image) over every manifest in k8s/.
+k8s-policy:
+	conftest test k8s/ --policy policy/k8s.rego
+
+trivy-config:
+	trivy config --severity CRITICAL,HIGH --exit-code 1 k8s/
+
 # --- Aggregates ---------------------------------------------------------------
 
 # Aggregates call `make <target>` explicitly (no prerequisites) so they behave
@@ -125,6 +135,8 @@ security-l3:
 	make secrets
 	make sca
 	make supply-chain
+	make k8s-policy
+	make trivy-config
 	make container-policy
 	make trivy-image
 	make dast

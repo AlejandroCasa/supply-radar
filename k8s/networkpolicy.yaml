@@ -1,0 +1,29 @@
+# SupplyRadar - zero-trust network posture.
+#
+# Default-deny all ingress and egress in the namespace, then allow only inbound
+# TCP 8082 to the SupplyRadar pods. No egress rule is granted: analysis is 100%
+# offline and deterministic, so the workload never needs outbound traffic.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: supply-radar-allow-http
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: supply-radar
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8082

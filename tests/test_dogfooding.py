@@ -1,6 +1,7 @@
 """Self-audit (dogfooding) and CI workflow hygiene contract tests."""
 
 import re
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,9 @@ _WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
 _PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 # Fixed evaluation instant: suppression TTLs are checked deterministically.
 _AS_OF = "2026-12-26T00:00:00Z"
+# Upper bound on a suppression's lifetime (about 18 months from the audit).
+_MAX_TTL_DAYS = 548
+_DIGEST_PINNED = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 
 def _workflow() -> dict[str, Any]:
@@ -76,6 +80,31 @@ def test_self_suppressions_are_narrow_and_ttl_bound() -> None:
         assert entry["version"]
         assert entry["justification"]
         assert entry["expires"]
+
+
+def test_self_suppression_ttls_are_future_and_bounded() -> None:
+    """TTLs lie strictly after the audit instant and at most 18 months ahead.
+
+    Checked against both the fixed audit instant and today's date, so a lapsed
+    TTL fails here (forcing re-triage) rather than only in ``make dogfood``.
+    """
+    document = yaml.safe_load((_REPO_ROOT / IGNORE_FILE).read_text(encoding="utf-8"))
+    audit_day = date.fromisoformat(_AS_OF[:10])
+    for entry in document["suppressions"]:
+        expires = entry["expires"]
+        assert isinstance(expires, date), entry["id"]
+        assert expires > audit_day, entry["id"]
+        assert expires > date.today(), entry["id"]
+        assert expires <= audit_day + timedelta(days=_MAX_TTL_DAYS), entry["id"]
+
+
+def test_dockerfile_base_images_are_digest_pinned() -> None:
+    """Every external FROM image carries an immutable @sha256: digest."""
+    dockerfile = (_REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    images = re.findall(r"^FROM\s+(\S+)", dockerfile, flags=re.MULTILINE)
+    assert len(images) == 2
+    for image in images:
+        assert _DIGEST_PINNED.search(image), image
 
 
 def test_ci_actions_are_sha_pinned_with_least_privilege() -> None:

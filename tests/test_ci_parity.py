@@ -33,11 +33,19 @@ CI_GATED_TARGETS = (
     "api-fuzz",
     "mutation",
     "redteam",
+    "k8s-policy",
+    "trivy-config",
     "container-policy",
     "trivy-image",
     "dast",
 )
-EXPECTED_JOBS = {"quality-l3", "security-l3", "dynamic-l3", "container-l3"}
+EXPECTED_JOBS = {
+    "quality-l3",
+    "security-l3",
+    "dynamic-l3",
+    "policy-l3",
+    "container-l3",
+}
 
 
 def make_targets() -> dict[str, list[str]]:
@@ -74,7 +82,7 @@ def ci_run_lines() -> list[str]:
     ]
 
 
-def test_workflow_has_the_four_l3_jobs() -> None:
+def test_workflow_has_the_five_l3_jobs() -> None:
     assert set(workflow()["jobs"]) == EXPECTED_JOBS
 
 
@@ -121,6 +129,20 @@ def test_workflow_is_least_privilege_and_credential_free() -> None:
         if "actions/checkout" in str(step.get("uses", "")):
             assert step["with"]["persist-credentials"] is False
     assert "secrets." not in WORKFLOW.read_text(encoding="utf-8")
+
+
+def test_k8s_gates_are_aggregated_and_installed_in_policy_job() -> None:
+    assert {"make k8s-policy", "make trivy-config"} <= set(
+        make_targets()["security-l3"]
+    )
+    runs = [
+        str(step.get("run", "")) for step in workflow()["jobs"]["policy-l3"]["steps"]
+    ]
+    install = runs.index("uv run python -m scripts.install_l3_tool conftest trivy")
+    assert runs.index("conftest test k8s/ --policy policy/k8s.rego") > install
+    assert (
+        runs.index("trivy config --severity CRITICAL,HIGH --exit-code 1 k8s/") > install
+    )
 
 
 def test_coverage_floor_is_ninety_everywhere() -> None:

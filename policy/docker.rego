@@ -42,6 +42,25 @@ deny contains msg if {
 	msg := sprintf("Dockerfile base image must pin an explicit tag instead of ':latest': '%v'", [val])
 }
 
+# Supply-chain immutability: every external base image is pinned to a content
+# digest. `scratch` and references to earlier build stages are exempt.
+build_stages contains lower(instruction.Value[2]) if {
+	some instruction in input
+	instruction.Cmd == "from"
+	count(instruction.Value) >= 3
+	lower(instruction.Value[1]) == "as"
+}
+
+deny contains msg if {
+	some instruction in input
+	instruction.Cmd == "from"
+	image := instruction.Value[0]
+	lower(image) != "scratch"
+	not lower(image) in build_stages
+	not regex.match(`@sha256:[0-9a-f]{64}$`, image)
+	msg := sprintf("Dockerfile base image must be pinned to an immutable '@sha256:' digest: '%v'", [image])
+}
+
 deny contains msg if {
 	some instruction in input
 	instruction.Cmd in {"env", "arg"}
