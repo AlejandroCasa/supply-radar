@@ -133,7 +133,7 @@ def test_index_exposes_scenario_and_analyze_controls(
     options = {attrs.get("value") for tag, attrs in page.tags if tag == "option"}
     assert {fmt.value for fmt in InputFormat} <= options
     assert "" in options  # auto-detect
-    assert "OFFLINE L2" in index_html
+    assert "OFFLINE L3" in index_html
     toggle = page.with_attr("id", "analyze-toggle")[0]
     assert toggle["aria-controls"] == "analyze-panel"
     assert toggle["aria-expanded"] == "false"

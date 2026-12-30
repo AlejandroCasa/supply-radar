@@ -1,6 +1,6 @@
 [project]
 name = "supply-radar"
-version = "0.1.0"
+version = "1.0.0"
 description = "Deterministic offline supply-chain blast-radius, SBOM CycloneDX, CVE reachability, and AI slopsquatting detector."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -18,7 +18,7 @@ keywords = [
     "sast",
 ]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Web Environment",
     "Framework :: FastAPI",
     "Intended Audience :: Developers",

@@ -40,7 +40,7 @@ def test_plugin_manifest() -> None:
     manifest = load_json("plugin.json")
     assert manifest["name"] == "supply-radar"
     assert manifest["displayName"] == "SupplyRadar"
-    assert manifest["version"] == __version__ == "0.1.0"
+    assert manifest["version"] == __version__ == "1.0.0"
     assert manifest["author"] == {"name": "AlejandroCasa"}
     assert manifest["repository"].startswith("https://github.com/")
     assert manifest["description"]

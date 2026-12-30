@@ -1,7 +1,7 @@
 {
   "name": "supply-radar",
   "displayName": "SupplyRadar",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Read-only, offline supply-chain MCP tools: lockfile/SBOM blast-radius analysis, PR dependency diffs, AI slopsquatting checks, and policy export. Pairs with BlastRadius-IaC and Aegis-MCP.",
   "logo": "assets/logo.svg",
   "author": {

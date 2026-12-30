@@ -15,10 +15,11 @@ from scripts.wheel_smoke import (
     manifest_problems,
     venv_bin,
 )
+from supply_radar import __version__
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _ENTRY_POINTS = f"[console_scripts]\n{CONSOLE_SCRIPT}\n"
-_DIST_INFO = "supply_radar-0.1.0.dist-info"
+_DIST_INFO = f"supply_radar-{__version__}.dist-info"
 
 
 def _write_wheel(path: Path, members: dict[str, str]) -> Path:
