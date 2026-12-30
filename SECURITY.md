@@ -7,8 +7,8 @@ SupplyRadar is a deterministic, offline software supply-chain analyzer. Because 
 | Version | Supported |
 | :--- | :--- |
 | `main` (`Unreleased`) | Yes |
-| `0.1.x` | Yes |
-| `< 0.1.0` | No |
+| `1.0.x` | Yes |
+| `< 1.0.0` | No |
 
 Security fixes land on `main` first and are released as a new patch version of the latest supported minor line.
 
