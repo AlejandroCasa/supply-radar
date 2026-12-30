@@ -185,6 +185,14 @@ def test_trusted_and_pep503_equivalents_are_not_flagged(
     assert assessment.signal is None
 
 
+@pytest.mark.parametrize("name", ["psycopg-binary", "psycopg_binary", "psycopg-pool"])
+def test_official_psycopg3_distributions_are_trusted(name: str) -> None:
+    """Regression: psycopg v3 wheels were flagged as typosquats of psycopg2."""
+    assessment = assess_name("pypi", name)
+    assert assessment.trusted
+    assert assessment.signal is None
+
+
 def test_transposition_typosquat() -> None:
     assert first_signal("pypi", "reqeusts") == ("transposition", "requests", 1)
     signal = assess_name("pypi", "reqeusts").signal

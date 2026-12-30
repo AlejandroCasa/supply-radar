@@ -105,6 +105,8 @@ ecosystems:
       - protobuf
       - psutil
       - psycopg
+      - psycopg-binary
+      - psycopg-pool
       - psycopg2
       - psycopg2-binary
       - pyasn1

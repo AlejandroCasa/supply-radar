@@ -215,8 +215,8 @@ def _add_suppression_arguments(check: argparse.ArgumentParser) -> None:
         type=Path,
         metavar="PATH",
         help="TTL-bound suppressions YAML (repeatable; each entry needs "
-        f"'justification' and 'expires'). Default: ./{DEFAULT_IGNORE_FILE} "
-        "when it exists.",
+        f"'justification' and 'expires'). Default: {DEFAULT_IGNORE_FILE} in "
+        "the target directory (or the target file's directory) when it exists.",
     )
     check.add_argument(
         "--vex",
@@ -459,11 +459,22 @@ def gate_config(args: argparse.Namespace, enforce_ttl: bool = False) -> GateConf
     )
 
 
+def default_ignore_path(target: Path) -> Path:
+    """Locate the default ignore file next to the scanned target, not the CWD.
+
+    A directory target owns ``<target>/.supply-radar-ignore.yaml``; a single
+    artifact file uses the ignore file in its parent directory. This keeps a
+    scan of an external repository from inheriting the caller's suppressions.
+    """
+    root = target if target.is_dir() else target.parent
+    return root / DEFAULT_IGNORE_FILE
+
+
 def suppression_paths(args: argparse.Namespace) -> list[Path]:
     """Explicit ``--ignore-file``/``--vex`` paths, else the auto-detected file."""
     ignore_files: list[Path] = list(getattr(args, "ignore_file", []))
     if not ignore_files:
-        default = Path(DEFAULT_IGNORE_FILE)
+        default = default_ignore_path(Path(getattr(args, "target", ".")))
         ignore_files = [default] if default.is_file() else []
     return [*ignore_files, *getattr(args, "vex", [])]
 

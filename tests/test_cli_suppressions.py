@@ -17,6 +17,7 @@ from supply_radar.cli import (
     CheckInputError,
     as_of_instant,
     baseline_snapshot,
+    default_ignore_path,
     main,
 )
 from supply_radar.engine.scenarios import SCENARIOS, get_scenario
@@ -230,6 +231,46 @@ def test_explicit_ignore_file_overrides_default(
     out = capsys.readouterr().out
     assert "EXPIRED" not in out
     assert "by SR-CVE" in out
+
+
+def _external_repo(workspace: Path) -> Path:
+    """Copy the uv.lock scenario into a sibling directory outside the CWD root."""
+    external = workspace / "external-repo"
+    external.mkdir()
+    (external / UV).write_text((workspace / UV).read_text("utf-8"), "utf-8")
+    return external
+
+
+def test_default_ignore_path_is_relative_to_target(tmp_path: Path) -> None:
+    lockfile = tmp_path / UV
+    lockfile.write_text("", encoding="utf-8")
+    assert default_ignore_path(tmp_path) == tmp_path / DEFAULT_IGNORE_FILE
+    assert default_ignore_path(lockfile) == tmp_path / DEFAULT_IGNORE_FILE
+    assert default_ignore_path(Path(UV)) == Path(DEFAULT_IGNORE_FILE)
+    assert default_ignore_path(Path(".")) == Path(DEFAULT_IGNORE_FILE)
+
+
+def test_cwd_ignore_file_is_not_applied_to_external_directory_target(
+    workspace: Path, capsys: CaptureFixture
+) -> None:
+    _write_ignore(workspace / DEFAULT_IGNORE_FILE, _entry(id="OLD", expires=PAST))
+    external = _external_repo(workspace)
+    assert _check(str(external), "--as-of", AS_OF, "--output", "json") == EXIT_OK
+    document = json.loads(capsys.readouterr().out)
+    assert document["suppressions"] is None
+
+
+@pytest.mark.parametrize("as_file", [False, True])
+def test_target_ignore_file_is_auto_detected(
+    workspace: Path, capsys: CaptureFixture, as_file: bool
+) -> None:
+    external = _external_repo(workspace)
+    _write_ignore(external / DEFAULT_IGNORE_FILE, _entry(id="EXT", expires=PAST))
+    target = external / UV if as_file else external
+    code = _check(str(target), "--as-of", AS_OF)
+    out = capsys.readouterr().out
+    assert code == EXIT_GATE_FAILED
+    assert "EXPIRED EXT on 2027-01-01T00:00:00Z" in out
 
 
 def test_no_suppression_file_keeps_legacy_output(
